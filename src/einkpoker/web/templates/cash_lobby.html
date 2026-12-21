@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Cash tables · Einkpoker{% endblock %}
+{% block main %}
+<link rel="stylesheet" href="{{ static('table.css') }}">
+<h1>Cash tables <span class="pg-no">{% if seats == 6 %}<b>6-max</b> · <a href="/cash?seats=2">heads-up</a>{% else %}<a href="/cash?seats=6">6-max</a> · <b>heads-up</b>{% endif %}</span></h1>
+<p class="small">Bankroll {{ chips(bankroll) }}. You buy in for 100 big blinds, and your bankroll must cover five buy-ins. Get up whenever you like.</p>
+{% set locked = rows | rejectattr("ok") | list %}
+{% if locked %}
+<p class="small">{% for r in locked %}{{ r.name }} needs {{ chips(r.need) }}{{ " · " if not loop.last }}{% endfor %}</p>
+{% endif %}
+{% if last %}
+<p class="small zh">Last session, {{ last.stake }}: {{ last.line }}. You left with {{ chips(last.out) }}.</p>
+{% endif %}
+<p class="small">The other seats are labelled bots. Auto-fold {{ (autofold ~ "%") if autofold else "off" }}, auto top-up {{ "on" if autotopup else "off" }}. <a href="/cash/options">Change</a></p>
+{% endblock %}
+{% block bar %}
+{% if default %}
+<form method="post" action="/cash/sit">
+{{ csrf_field }}<input type="hidden" name="seats" value="{{ seats }}">
+{% set others = rows | selectattr("ok") | rejectattr("name", "equalto", default) | list %}
+{% if others %}
+<div class="rt raises"><span class="rw">Blinds</span>{% for r in others %}<button class="btn rz" type="submit" name="bb" value="{{ r.bb }}">{{ r.name }}<br><span class="amt">{{ chips(r.buyin) }}</span></button>{% endfor %}</div>
+{% endif %}
+{% set d = rows | selectattr("name", "equalto", default) | first %}
+<div class="rt"><a class="btn" href="/">Home</a><button class="btn pri wide two" type="submit" name="bb" value="{{ d.bb }}">Sit at {{ default }}<br><span class="amt">buy-in {{ chips(d.buyin) }}</span></button></div>
+</form>
+{% else %}
+<p class="small">You need {{ chips(rows[0].need) }} chips to sit at {{ rows[0].name }}.</p>
+<div class="rt"><a class="btn" href="/play">Sit and go</a><a class="btn pri" href="/">Home</a></div>
+{% endif %}
+{% endblock %}

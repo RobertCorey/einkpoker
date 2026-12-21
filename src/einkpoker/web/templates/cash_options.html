@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Cash options · Einkpoker{% endblock %}
+{% block main %}
+<link rel="stylesheet" href="{{ static('table.css') }}">
+<h1>Cash options</h1>
+<form id="op" method="post" action="/cash/options" data-autosubmit>
+{{ csrf_field }}
+<p class="lbl">Auto-fold the worst</p>
+<div class="chips">
+{% for s in steps %}
+<label class="chip"><input type="radio" name="pct" value="{{ s }}"{% if s == pct %} checked{% endif %}><span>{{ "Off" if s == 0 else s ~ "%" }}</span></label>
+{% endfor %}
+</div>
+<p class="small zh">Folds your worst starting hands when you face a bet before the flop. Never a free check.</p>
+<p class="lbl">Auto top-up</p>
+<div class="chips">
+<label class="chip"><input type="radio" name="topup" value="0"{% if not autotopup %} checked{% endif %}><span>Off</span></label>
+<label class="chip"><input type="radio" name="topup" value="1"{% if autotopup %} checked{% endif %}><span>On</span></label>
+</div>
+<p class="small zh">On: below 50 big blinds, or out of chips, you're topped up to 100 big blinds before the next hand.</p>
+</form>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/cash">Table</a><button class="btn pri" form="op" type="submit">Save</button></div>
+{% endblock %}

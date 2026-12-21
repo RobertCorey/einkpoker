@@ -10,7 +10,11 @@
 {% endfor %}
 </div>
 {% else %}
-<p class="small">Before this hand the table showed <b>#{{ full_hash[:8] }}</b>: the start of the sha256 of the deck (as text, in dealing order) followed by the salt. Check it with any sha256 tool.</p>
+{% if shown %}
+<p class="small">Before this hand the table showed <b>#{{ shown }}</b>: the start of the sha256 of the deck (as text, in dealing order) followed by the salt. Check it with any sha256 tool.</p>
+{% else %}
+<p class="small">Deck # not shown: this hand was dealt and finished between two of your taps. Below are its deck, salt and their sha256 (of the deck as text, in dealing order, followed by the salt).</p>
+{% endif %}
 <p class="dl">Deck</p>
 <p class="mono deck">{{ deck }}</p>
 <p class="dl">Salt</p>
@@ -20,5 +24,5 @@
 {% endif %}
 {% endblock %}
 {% block bar %}
-<div class="rt">{% if page > 1 %}<a class="btn" href="/play/last?p={{ page - 1 }}">Back a page</a>{% endif %}{% if page < pages %}<a class="btn" href="/play/last?p={{ page + 1 }}">{{ "Deck check" if page == pages - 1 else "Next page" }}</a>{% endif %}<a class="btn pri" href="{{ back }}">{{ "Results" if back == "/play/over" else "Table" }}</a></div>
+<div class="rt">{% if page > 1 %}<a class="btn" href="{{ base }}/last?p={{ page - 1 }}">Back a page</a>{% endif %}{% if page < pages %}<a class="btn" href="{{ base }}/last?p={{ page + 1 }}">{{ "Deck check" if page == pages - 1 else "Next page" }}</a>{% endif %}<a class="btn pri" href="{{ back }}">{{ back_label }}</a></div>
 {% endblock %}

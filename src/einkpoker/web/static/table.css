@@ -13,6 +13,10 @@ table.seats { width: 100%; border-collapse: collapse; font-size: 20px; line-heig
 .seats tr.act td { font-weight: bold; }
 .seats tr.act .la { text-decoration: underline; }
 .seats tr.gone td { font-style: italic; }
+/* Beside shown cards, "won 37,500" becomes "won" at the larger text sizes (the amounts are in the result lines). */
+.la .sm { display: none; }
+.z2 .la .lg, .z3 .la .lg { display: none; }
+.z2 .la .sm, .z3 .la .sm { display: inline; }
 .cards { font-size: 22px; margin: 0; line-height: 1.35; }
 .cards .k { display: inline-block; min-width: 76px; font-size: 18px; }
 .cards .mono { font-size: 24px; }
@@ -32,3 +36,12 @@ table.seats { width: 100%; border-collapse: collapse; font-size: 20px; line-heig
 .pg-no { font-size: 18px; font-weight: normal; }
 .dl { font-weight: bold; font-size: 18px; margin: 6px 0 0; }
 .deck { font-size: 15px; line-height: 1.3; word-break: break-all; margin: 0; }
+/* A POST button that looks like the header's links (Leave table). */
+form.inl { display: inline; }
+.lnk { -webkit-appearance: none; appearance: none; border: 0; background: none; color: inherit; font: inherit;
+  text-decoration: underline; padding: 0; margin: 0 0 0 18px; cursor: pointer; }
+.pri .amt { font-weight: normal; font-size: 18px; }
+.btn.pri.two { padding-top: 4px; padding-bottom: 4px; }
+/* Explanations that give way at the larger text sizes. */
+.z2 .zh, .z3 .zh { display: none; }
+.info .lnk { margin-left: 8px; font-weight: bold; }
