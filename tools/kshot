@@ -1,0 +1,10 @@
+#!/usr/bin/env python3
+"""Screenshot the jailbroken test Kindle's e-ink screen: kshot OUT.png [--half]. Reads /dev/fb0 over ssh (8-bit gray, line 1248, 1236x1648 visible)."""
+import os, subprocess, sys
+from PIL import Image
+HOST = os.environ["KINDLE_HOST"]; PORT = os.environ.get("KINDLE_PORT", "2223")
+W, H, LINE = 1236, 1648, 1248
+raw = subprocess.run(["ssh", "-p", PORT, f"root@{HOST}", f"dd if=/dev/fb0 bs={LINE} count={H} 2>/dev/null"], capture_output=True, check=True).stdout
+im = Image.frombytes("L", (LINE, H), raw[-LINE * H:]).crop((0, 0, W, H))
+if "--half" in sys.argv: im = im.resize((W // 2, H // 2))
+im.save(sys.argv[1]); print(sys.argv[1], im.size)

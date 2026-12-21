@@ -1,0 +1,9 @@
+# Files that decide what passes, and the money/fairness core, need rob's review.
+/.github/ @RobertCorey
+/.claude/ @RobertCorey
+/scripts/check.sh @RobertCorey
+/tests/acceptance/ @RobertCorey
+/REVIEW.md @RobertCorey
+/CLAUDE.md @RobertCorey
+/pyproject.toml @RobertCorey
+/src/einkpoker/poker/engine.py @RobertCorey

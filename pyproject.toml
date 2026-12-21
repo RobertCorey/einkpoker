@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "einkpoker"
+version = "0.0.1"
+description = "Play-money hold'em for e-ink browsers"
+requires-python = ">=3.11"
+dependencies = ["starlette>=0.37", "jinja2>=3.1", "uvicorn>=0.29", "python-multipart>=0.0.9", "itsdangerous>=2.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "hypothesis>=6.100", "httpx>=0.27", "playwright>=1.44", "ruff>=0.4"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+einkpoker = ["web/templates/*.html", "web/static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["slow: long simulations, run in CI only (scripts/check.sh --slow)", "browser: needs Chromium"]
+addopts = "-q -m 'not slow'"
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B"]
