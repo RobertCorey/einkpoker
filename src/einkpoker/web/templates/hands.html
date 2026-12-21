@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Hands · Einkpoker{% endblock %}
+{% block main %}
+<h1>Hands, best first</h1>
+<table class="kv hands">
+<tr><th>Straight flush</th><td class="mono">9h 8h 7h 6h 5h</td></tr>
+<tr><th>Four of a kind</th><td class="mono">Qs Qh Qd Qc</td></tr>
+<tr><th>Full house</th><td class="mono">Jc Js Jd 4h 4c</td></tr>
+<tr><th>Flush</th><td class="mono">Ad Td 8d 5d 2d</td></tr>
+<tr><th>Straight</th><td class="mono">8c 7d 6s 5h 4c</td></tr>
+<tr><th>Three of a kind</th><td class="mono">7s 7h 7d</td></tr>
+<tr><th>Two pair</th><td class="mono">Kh Kc 3s 3d</td></tr>
+<tr><th>Pair</th><td class="mono">As Ad</td></tr>
+<tr><th>High card</th><td class="mono">Ah</td></tr>
+</table>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/rules">Rules</a><a class="btn pri" href="/">Home</a></div>
+{% endblock %}

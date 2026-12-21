@@ -1,0 +1,271 @@
+"""SQLite storage: accounts, device tokens, the chip ledger, saved games and analytics events.
+
+One file, `$EINKPOKER_DATA/einkpoker.sqlite3`, in WAL mode. Migrations are numbered SQL scripts tracked by
+`PRAGMA user_version` and run when a `Store` opens the file.
+
+Chips: the bankroll is never stored. It is `SUM(delta)` over the account's ledger rows, and every movement is one row
+with a reason from `REASONS`. There is deliberately no way to move chips between accounts (docs/design.md, "Honest
+chips"): each row touches one account only.
+
+Concurrency: each thread gets its own connection. Writes that must happen together (debit a buy-in and save the new
+game, say) go inside `with store.transaction():`, which takes SQLite's write lock up front (BEGIN IMMEDIATE), so two
+requests racing on the same game run one after the other. Transactions nest; only the outermost one commits.
+"""
+from __future__ import annotations
+
+import json
+import os
+import sqlite3
+import threading
+import time
+from contextlib import contextmanager
+from dataclasses import dataclass
+
+DB_NAME = "einkpoker.sqlite3"
+STARTING_CHIPS = 2500
+
+# Every chip movement has one of these reasons. Grants create chips from nothing and don't count towards net won.
+GRANT_REASONS = frozenset({"start", "bonus", "refill"})
+GAME_REASONS = frozenset({"sng_buyin", "sng_prize", "cash_buyin", "cash_out"})
+REASONS = GRANT_REASONS | GAME_REASONS
+
+MIGRATIONS = [
+    # 1: the M1 schema.
+    """
+    CREATE TABLE accounts (
+        id INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+    );
+    CREATE TABLE device_tokens (
+        id INTEGER PRIMARY KEY,
+        account_id INTEGER NOT NULL REFERENCES accounts(id),
+        token_hash BLOB NOT NULL UNIQUE,
+        label TEXT,
+        created_at INTEGER NOT NULL,
+        last_seen_at INTEGER NOT NULL
+    );
+    CREATE INDEX device_tokens_account ON device_tokens(account_id);
+    CREATE TABLE ledger (
+        id INTEGER PRIMARY KEY,
+        account_id INTEGER NOT NULL REFERENCES accounts(id),
+        delta INTEGER NOT NULL,
+        reason TEXT NOT NULL,
+        ref TEXT,
+        created_at INTEGER NOT NULL
+    );
+    CREATE INDEX ledger_account ON ledger(account_id);
+    CREATE TABLE saved_games (
+        account_id INTEGER NOT NULL REFERENCES accounts(id),
+        kind TEXT NOT NULL,
+        data TEXT NOT NULL,
+        updated_at INTEGER NOT NULL,
+        PRIMARY KEY (account_id, kind)
+    );
+    CREATE TABLE events (
+        id INTEGER PRIMARY KEY,
+        at INTEGER NOT NULL,
+        account_id INTEGER,
+        kind TEXT NOT NULL,
+        path TEXT,
+        data TEXT NOT NULL
+    );
+    CREATE TABLE signups (
+        ip_hash BLOB NOT NULL,
+        at INTEGER NOT NULL
+    );
+    CREATE INDEX signups_ip ON signups(ip_hash, at);
+    """,
+]
+
+
+class InsufficientChips(Exception):
+    """A debit would take the bankroll below zero."""
+
+
+@dataclass(frozen=True)
+class Account:
+    id: int
+    name: str
+    created_at: int
+
+
+def data_dir() -> str:
+    d = os.environ.get("EINKPOKER_DATA")
+    if not d:
+        raise RuntimeError("set EINKPOKER_DATA to a directory outside the repo (it holds the database and secrets)")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    return d
+
+
+class Store:
+    def __init__(self, path: str | None = None, clock=time.time):
+        self.path = path or os.path.join(data_dir(), DB_NAME)
+        self.clock = clock
+        self._local = threading.local()
+        self.migrate()
+
+    # --- connections and transactions -------------------------------------------------------------------------
+    @property
+    def conn(self) -> sqlite3.Connection:
+        c = getattr(self._local, "conn", None)
+        if c is None:
+            c = sqlite3.connect(self.path, isolation_level=None, timeout=10)
+            c.row_factory = sqlite3.Row
+            c.execute("PRAGMA journal_mode=WAL")
+            c.execute("PRAGMA synchronous=NORMAL")
+            c.execute("PRAGMA foreign_keys=ON")
+            c.execute("PRAGMA busy_timeout=10000")
+            self._local.conn = c
+            self._local.depth = 0
+        return c
+
+    @contextmanager
+    def transaction(self):
+        c = self.conn
+        if self._local.depth:
+            self._local.depth += 1
+            try:
+                yield c
+            finally:
+                self._local.depth -= 1
+            return
+        c.execute("BEGIN IMMEDIATE")
+        self._local.depth = 1
+        try:
+            yield c
+        except BaseException:
+            c.execute("ROLLBACK")
+            raise
+        else:
+            c.execute("COMMIT")
+        finally:
+            self._local.depth = 0
+
+    def close(self):
+        c = getattr(self._local, "conn", None)
+        if c is not None:
+            c.close()
+            self._local.conn = None
+
+    def now(self) -> int:
+        return int(self.clock())
+
+    def migrate(self):
+        with self.transaction() as c:
+            v = c.execute("PRAGMA user_version").fetchone()[0]
+            for i, script in enumerate(MIGRATIONS[v:], start=v + 1):
+                for stmt in script.split(";"):
+                    if stmt.strip():
+                        c.execute(stmt)
+                c.execute(f"PRAGMA user_version={i}")
+
+    @property
+    def schema_version(self) -> int:
+        return self.conn.execute("PRAGMA user_version").fetchone()[0]
+
+    # --- accounts and device tokens ---------------------------------------------------------------------------
+    def create_account(self, name: str, starting_chips: int = STARTING_CHIPS) -> int:
+        with self.transaction() as c:
+            aid = c.execute("INSERT INTO accounts(name, created_at) VALUES (?, ?)", (name, self.now())).lastrowid
+            if starting_chips:
+                self.add_chips(aid, starting_chips, "start")
+        return aid
+
+    def account(self, account_id: int) -> Account | None:
+        r = self.conn.execute("SELECT id, name, created_at FROM accounts WHERE id=?", (account_id,)).fetchone()
+        return Account(r["id"], r["name"], r["created_at"]) if r else None
+
+    def add_token(self, account_id: int, token_hash: bytes, label: str | None = None):
+        """Register a device. Only the hash of the cookie token is stored; an account may have many devices."""
+        now = self.now()
+        self.conn.execute("INSERT INTO device_tokens(account_id, token_hash, label, created_at, last_seen_at) "
+                          "VALUES (?, ?, ?, ?, ?)", (account_id, token_hash, label, now, now))
+
+    def token_account(self, token_hash: bytes, touch_after: int = 3600) -> tuple[int, int] | None:
+        """(account_id, last_seen_at) for a device token hash, or None. Bumps last_seen_at at most hourly."""
+        r = self.conn.execute("SELECT account_id, last_seen_at FROM device_tokens WHERE token_hash=?",
+                              (token_hash,)).fetchone()
+        if not r:
+            return None
+        now = self.now()
+        if now - r["last_seen_at"] >= touch_after:
+            self.conn.execute("UPDATE device_tokens SET last_seen_at=? WHERE token_hash=?", (now, token_hash))
+        return r["account_id"], r["last_seen_at"]
+
+    def devices(self, account_id: int) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT id, label, created_at, last_seen_at FROM device_tokens WHERE account_id=? "
+                                 "ORDER BY id", (account_id,)).fetchall()
+
+    def revoke_token(self, token_hash: bytes):
+        self.conn.execute("DELETE FROM device_tokens WHERE token_hash=?", (token_hash,))
+
+    # --- signup rate limit ------------------------------------------------------------------------------------
+    def signups_since(self, ip_hash: bytes, since: int) -> int:
+        return self.conn.execute("SELECT COUNT(*) FROM signups WHERE ip_hash=? AND at>=?",
+                                 (ip_hash, since)).fetchone()[0]
+
+    def record_signup(self, ip_hash: bytes):
+        now = self.now()
+        with self.transaction() as c:
+            c.execute("DELETE FROM signups WHERE at<?", (now - 86400,))
+            c.execute("INSERT INTO signups(ip_hash, at) VALUES (?, ?)", (ip_hash, now))
+
+    # --- chips ------------------------------------------------------------------------------------------------
+    def add_chips(self, account_id: int, delta: int, reason: str, ref: str | None = None) -> int:
+        """Record one chip movement and return the new bankroll. Debits past zero raise InsufficientChips."""
+        if reason not in REASONS:
+            raise ValueError(f"unknown ledger reason {reason!r}")
+        if not isinstance(delta, int) or isinstance(delta, bool) or delta == 0:
+            raise ValueError("delta must be a non-zero int")
+        if reason in GRANT_REASONS and delta < 0:
+            raise ValueError("grants only add chips")
+        with self.transaction() as c:
+            bal = self.bankroll(account_id) + delta
+            if bal < 0:
+                raise InsufficientChips(f"bankroll would be {bal}")
+            c.execute("INSERT INTO ledger(account_id, delta, reason, ref, created_at) VALUES (?, ?, ?, ?, ?)",
+                      (account_id, delta, reason, ref, self.now()))
+        return bal
+
+    def bankroll(self, account_id: int) -> int:
+        return self.conn.execute("SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE account_id=?",
+                                 (account_id,)).fetchone()[0]
+
+    def net_won(self, account_id: int) -> int:
+        """Lifetime result at the tables: every movement except grants (start, bonus, refill)."""
+        q = "SELECT COALESCE(SUM(delta), 0) FROM ledger WHERE account_id=? AND reason NOT IN (%s)" % ",".join(
+            "?" * len(GRANT_REASONS))
+        return self.conn.execute(q, (account_id, *sorted(GRANT_REASONS))).fetchone()[0]
+
+    def ledger(self, account_id: int, limit: int = 50) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT id, delta, reason, ref, created_at FROM ledger WHERE account_id=? "
+                                 "ORDER BY id DESC LIMIT ?", (account_id, limit)).fetchall()
+
+    # --- saved games ------------------------------------------------------------------------------------------
+    def save_game(self, account_id: int, kind: str, data) -> None:
+        """Store a JSON-serialisable game state, replacing any earlier one of the same kind."""
+        blob = json.dumps(data, separators=(",", ":"), sort_keys=True)
+        self.conn.execute("INSERT INTO saved_games(account_id, kind, data, updated_at) VALUES (?, ?, ?, ?) "
+                          "ON CONFLICT(account_id, kind) DO UPDATE SET data=excluded.data, "
+                          "updated_at=excluded.updated_at", (account_id, kind, blob, self.now()))
+
+    def load_game(self, account_id: int, kind: str):
+        r = self.conn.execute("SELECT data FROM saved_games WHERE account_id=? AND kind=?",
+                              (account_id, kind)).fetchone()
+        return json.loads(r["data"]) if r else None
+
+    def delete_game(self, account_id: int, kind: str) -> None:
+        self.conn.execute("DELETE FROM saved_games WHERE account_id=? AND kind=?", (account_id, kind))
+
+    # --- analytics --------------------------------------------------------------------------------------------
+    def log_event(self, kind: str, data: dict, account_id: int | None = None, path: str | None = None):
+        self.conn.execute("INSERT INTO events(at, account_id, kind, path, data) VALUES (?, ?, ?, ?, ?)",
+                          (self.now(), account_id, kind, path, json.dumps(data, separators=(",", ":"))))
+
+    def events(self, kind: str | None = None, limit: int = 100) -> list[dict]:
+        q, args = "SELECT * FROM events", []
+        if kind:
+            q, args = q + " WHERE kind=?", [kind]
+        rows = self.conn.execute(q + " ORDER BY id DESC LIMIT ?", (*args, limit)).fetchall()
+        return [{**dict(r), "data": json.loads(r["data"])} for r in rows]

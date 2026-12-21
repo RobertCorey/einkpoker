@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Einkpoker{% endblock %}</title>
+<link rel="stylesheet" href="{{ static('base.css') }}">
+{% if prefs.night %}
+<link rel="stylesheet" href="{{ static('night.css') }}">
+{% endif %}
+<script src="{{ static('b.js') }}" defer></script>
+</head>
+<body{% block bodyattrs %}{% endblock %}>
+<div class="pg z{{ prefs.size }}">
+<header class="top"><a class="brand" href="/">Einkpoker</a>{% block top %}{% endblock %}</header>
+{% block main %}{% endblock %}
+</div>
+<div class="bar z{{ prefs.size }}">
+{% block bar %}
+<div class="rt"><a class="btn pri" href="/">Home</a></div>
+{% endblock %}
+</div>
+</body>
+</html>
