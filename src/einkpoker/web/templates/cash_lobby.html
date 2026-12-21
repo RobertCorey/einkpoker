@@ -26,6 +26,7 @@
 </form>
 {% else %}
 <p class="small">You need {{ chips(rows[0].need) }} chips to sit at {{ rows[0].name }}.</p>
+{% with back="/cash" %}{% include "_offers.html" %}{% endwith %}
 <div class="rt"><a class="btn" href="/play">Sit and go</a><a class="btn pri" href="/">Home</a></div>
 {% endif %}
 {% endblock %}

@@ -68,3 +68,12 @@ table.kv { border-collapse: collapse; margin: 0 0 12px; }
    only to about 1.12x, so it never wraps onto the table. */
 .z2 .top { zoom: .93; }
 .z3 .top { zoom: .86; }
+/* The career layer: the level line, the bonus/refill row, the profile's stake table and trophy list. */
+.lv { margin-bottom: 4px; }
+.offer { -webkit-align-items: center; align-items: center; }
+.offer .ot { font-size: 20px; margin-right: 2px; }
+.stakes td { padding: 2px 0 2px 24px; }
+.stakes tr:first-child th, .stakes tr:first-child td { font-weight: normal; font-size: 18px; }
+.stakes tr.all th, .stakes tr.all td { font-weight: bold; border-top: 2px solid; }
+.trophies p { margin: 0 0 6px; }
+.z2 .zh, .z3 .zh { display: none; }

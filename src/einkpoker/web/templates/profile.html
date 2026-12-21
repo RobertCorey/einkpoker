@@ -1,15 +1,54 @@
 {% extends "base.html" %}
 {% block title %}Profile · Einkpoker{% endblock %}
+{% macro rate(x, unit="") %}{{ "–" if x is none else signed(x) ~ unit }}{% endmacro %}
+{% macro pct(x) %}{{ "–" if x is none else ("%.0f" | format(x)) ~ "%" }}{% endmacro %}
 {% block main %}
-<h1>Profile</h1>
+<h1>{{ pages[page - 1] if page > 1 else "Profile" }} <span class="pg-no">page {{ page }} of {{ pages | length }}</span></h1>
+{% if page == 1 %}
 <p class="who">{{ account.name }}</p>
+<p class="small lv" data-level="{{ lv.level }}">{{ lv.line }} · {{ lv.next_line }}</p>
 <table class="kv">
 <tr><th>Bankroll</th><td>{{ chips(bankroll) }}</td></tr>
-<tr><th>Net won</th><td>{{ "+" if net_won > 0 else "" }}{{ chips(net_won) }}</td></tr>
+<tr><th>Net won</th><td data-net-won="{{ net_won }}">{{ "+" if net_won > 0 else "" }}{{ chips(net_won) }}</td></tr>
+<tr><th>Cash hands</th><td>{{ chips(cash.hands) }}</td></tr>
+<tr><th>Sit-and-go wins</th><td>{{ sng.wins }} of {{ sng.played }}</td></tr>
 <tr><th>Playing since</th><td>{{ since }}</td></tr>
 </table>
 <p class="small">Net won counts only what you win and lose at the tables, not free chips.</p>
+{% elif page == 2 %}
+{% if cash.stakes %}
+<p class="small">Net over all cash hands: <b>{{ signed(cash.net_bb) }} bb</b></p>
+<table class="kv stakes">
+<tr><th>Stake</th><td>Hands</td><td>bb/100</td></tr>
+{% for s in cash.stakes %}
+<tr><th>{{ s.stake }}</th><td>{{ chips(s.hands) }}</td><td>{{ rate(s.bb100) }}</td></tr>
+{% endfor %}
+<tr class="all"><th>All</th><td>{{ chips(cash.hands) }}</td><td data-bb100="{{ '%.1f' | format(cash.bb100) }}">{{ rate(cash.bb100) }}</td></tr>
+</table>
+{% else %}
+<p>No cash hands yet. Your results by stake, in big blinds per 100 hands, will show here.</p>
+{% endif %}
+{% elif page == 3 %}
+<table class="kv">
+<tr><th>Played</th><td>{{ sng.played }}</td></tr>
+<tr><th>Wins</th><td>{{ sng.wins }}</td></tr>
+<tr><th>In the money</th><td>{{ pct(sng.itm) }}</td></tr>
+<tr><th>Return on buy-ins</th><td>{{ "–" if sng.roi is none else signed(sng.roi, 0) ~ "%" }}</td></tr>
+</table>
+<p class="small zh">Return on buy-ins: prizes minus buy-ins, as a share of buy-ins.</p>
+{% else %}
+{% if trophies %}
+<div class="trophies">
+{% for t in trophies %}
+<p>{{ t }}</p>
+{% endfor %}
+</div>
+{% else %}
+<p>No trophies yet. Win a sit-and-go, or play 100 cash hands.</p>
+{% endif %}
+<p class="small zh">Trophies and levels are for show: they never pay chips.</p>
+{% endif %}
 {% endblock %}
 {% block bar %}
-<div class="rt"><a class="btn" href="/settings">Settings</a><a class="btn pri" href="/">Home</a></div>
+<div class="rt">{% if page > 1 %}<a class="btn" href="/profile?p={{ page - 1 }}">Back</a>{% endif %}{% if page < pages | length %}<a class="btn" href="/profile?p={{ page + 1 }}">{{ pages[page] }}</a>{% endif %}<a class="btn pri" href="/">Home</a></div>
 {% endblock %}

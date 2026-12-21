@@ -33,6 +33,7 @@ from starlette.routing import Route
 
 from einkpoker.poker import bots, engine, sim
 from einkpoker.store import InsufficientChips
+from einkpoker.web import career
 from einkpoker.web import tableview as tv
 from einkpoker.web.accounts import require_account
 from einkpoker.web.render import render
@@ -142,7 +143,9 @@ def deal(g):
 
 
 def _finish_hand(g, h) -> bool:
-    """Book a finished hand. Returns True when the sit-and-go is over for you."""
+    """Book a finished hand (and queue it for the career layer, career.note_hand). Returns True when the sit-and-go is
+    over for you."""
+    career.note_hand(g, h)
     bots.observe(g["memory"], h)
     g["stacks"] = list(h.stacks)
     g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"], "shown": tv.shown_hash(g)}
@@ -284,6 +287,7 @@ def _save(store, account_id, g, h, over):
     """Save the game (inside the caller's transaction) and redirect to where it now stands."""
     g["hand"] = h.to_dict()
     tv.mark_shown(g, h)
+    career.flush(store, account_id, g, cash=False)
     if not over:
         store.save_game(account_id, KIND, g)
         return _home_redirect()
@@ -292,6 +296,7 @@ def _save(store, account_id, g, h, over):
     if prize:
         store.add_chips(account_id, prize, "sng_prize", ref=g["id"])
     g.update(place=place, tied=tied, prize=prize, phase="over")
+    career.record_sng(store, account_id, g)
     store.save_game(account_id, DONE_KIND, g)
     store.delete_game(account_id, KIND)
     return _home_redirect("/play/over")
