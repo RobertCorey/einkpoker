@@ -341,7 +341,11 @@ def test_autofold_skips_bad_hands_with_a_summary(client):
         h = engine.Hand.from_dict(g["hand"])
         if not h.finished and h.street == "preflop" and h.to_act == 0 and not engine.legal(h).can_check:
             assert not game.autofolds(h.hole[0], 70), "this hand should have been auto-folded"
-    play_until_over(client, each=each)
+    for _ in range(8):  # calling every hand can bust before a bad hand comes along: play games until one does
+        play_until_over(client, each=each)
+        if notes:
+            break
+        start(client)
     assert notes
 
 
