@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Table · Einkpoker{% endblock %}
+{% block top %}<span class="tlinks"><a href="/play/last">Last hand</a><a href="/play/autofold">Auto-fold{{ " " ~ autofold ~ "%" if autofold else "" }}</a></span>{% endblock %}
+{% block main %}
+<link rel="stylesheet" href="{{ static('table.css') }}">
+<div class="tbl" data-hand="{{ g.hand_no }}" data-seq="{{ view.seq }}">
+<p class="info">Hand {{ g.hand_no }} · Blinds {{ chips(blinds[0]) }}/{{ chips(blinds[1]) }} · Deck #{{ g.hash }}</p>
+<table class="seats">
+{% for r in rows %}
+<tr class="{% if r.to_act %}act {% endif %}{% if r.out or r.folded %}gone{% endif %}"><td class="d">{{ "D" if r.button }}</td><td class="nm">{{ r.name }}</td><td class="st">{{ "" if r.out else chips(r.stack) }}</td><td class="la">{% if r.shown %}<span class="mono">{{ r.shown }}</span>{% if r.act %}, {% endif %}{% endif %}{{ r.act }}</td></tr>
+{% endfor %}
+</table>
+<p class="cards"><span class="k">Board</span> {% if board %}<b class="mono">{{ board }}</b>{% else %}<span class="dim">none yet</span>{% endif %}</p>
+<p class="cards"><span class="k">You</span> <b class="mono">{{ mine }}</b><span class="pot">Pot {{ chips(view.pot_total) }}</span></p>
+{% for line in results[:3] %}
+<p class="res">{{ line }}</p>
+{% endfor %}
+{% if results | length > 3 %}<p class="note">{{ results | length - 3 }} more won chips: see Last hand.</p>{% endif %}
+{% for line in notes %}
+<p class="note{% if not loop.last %} old{% endif %}">{{ line }}</p>
+{% endfor %}
+{% if more_notes %}<p class="note">{{ more_notes }} more hand{{ "s" if more_notes > 1 }} skipped: see Last hand.</p>{% endif %}
+</div>
+{% endblock %}
+{% block bar %}
+{% if g.phase == "act" and view.legal %}
+{% set lg = view.legal %}
+<form method="post" action="/play/act">
+{{ csrf_field }}<input type="hidden" name="hand" value="{{ g.hand_no }}"><input type="hidden" name="seq" value="{{ view.seq }}">
+{% if raises %}
+<div class="rt raises"><span class="rw">{{ raises[0].word }}</span>{% for o in raises %}<button class="btn rz" type="submit" name="a" value="r{{ o.to }}">{{ o.label }}<br><span class="amt">{{ chips(o.to) }}</span></button>{% endfor %}</div>
+{% endif %}
+<div class="rt"><button class="btn" type="submit" name="a" value="fold">Fold</button>{% if lg.can_check %}<button class="btn pri wide" type="submit" name="a" value="check">Check</button>{% else %}<button class="btn pri wide" type="submit" name="a" value="call">Call {{ chips(lg.call_amount) }}</button>{% endif %}</div>
+</form>
+{% else %}
+<form method="post" action="/play/next">
+{{ csrf_field }}<input type="hidden" name="hand" value="{{ g.hand_no }}"><input type="hidden" name="seq" value="{{ view.seq }}">
+<div class="rt"><a class="btn" href="/play/last">Last hand</a><button class="btn pri wide" type="submit">Next hand</button></div>
+</form>
+{% endif %}
+{% endblock %}

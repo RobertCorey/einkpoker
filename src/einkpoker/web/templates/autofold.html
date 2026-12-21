@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Auto-fold · Einkpoker{% endblock %}
+{% block main %}
+<h1>Auto-fold</h1>
+<p>Skip the boring hands: when you face a bet before the flop with one of your worst starting hands, it folds for you. You never fold a free check.</p>
+<form id="af" method="post" action="/play/autofold" data-autosubmit>
+{{ csrf_field }}
+<p class="lbl">Fold the worst</p>
+<div class="chips">
+{% for s in steps %}
+<label class="chip"><input type="radio" name="pct" value="{{ s }}"{% if s == pct %} checked{% endif %}><span>{{ "Off" if s == 0 else s ~ "%" }}</span></label>
+{% endfor %}
+</div>
+</form>
+<p class="small">Skipped hands get a one-line summary on the table.</p>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/play">Table</a><button class="btn pri" form="af" type="submit">Save</button></div>
+{% endblock %}

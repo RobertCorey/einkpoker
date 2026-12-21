@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Last hand · Einkpoker{% endblock %}
+{% block main %}
+<link rel="stylesheet" href="{{ static('table.css') }}">
+<h1>Hand {{ no }} <span class="pg-no">page {{ page }} of {{ pages }}</span></h1>
+{% if lines %}
+<div class="hist">
+{% for line in lines %}
+<p>{{ line }}</p>
+{% endfor %}
+</div>
+{% else %}
+<p class="small">Before this hand the table showed <b>#{{ full_hash[:8] }}</b>: the start of the sha256 of the deck (as text, in dealing order) followed by the salt. Check it with any sha256 tool.</p>
+<p class="dl">Deck</p>
+<p class="mono deck">{{ deck }}</p>
+<p class="dl">Salt</p>
+<p class="mono deck">{{ salt }}</p>
+<p class="dl">sha256</p>
+<p class="mono deck"><b>{{ full_hash[:8] }}</b>{{ full_hash[8:] }}</p>
+{% endif %}
+{% endblock %}
+{% block bar %}
+<div class="rt">{% if page > 1 %}<a class="btn" href="/play/last?p={{ page - 1 }}">Back a page</a>{% endif %}{% if page < pages %}<a class="btn" href="/play/last?p={{ page + 1 }}">{{ "Deck check" if page == pages - 1 else "Next page" }}</a>{% endif %}<a class="btn pri" href="{{ back }}">{{ "Results" if back == "/play/over" else "Table" }}</a></div>
+{% endblock %}

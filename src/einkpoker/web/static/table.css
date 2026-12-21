@@ -1,0 +1,34 @@
+/* The table, the hand history and the setup screens. No colours here: everything inherits, so night.css works
+   unchanged. Loaded only by the pages that use it. Sized so six seats, the cards, two notes and two button rows
+   fit 618x716 at the largest text size (zoom 1.3). */
+.tlinks { float: right; }
+.tlinks a { margin-left: 18px; }
+.info { font-size: 17px; margin: 0 0 2px; line-height: 1.3; }
+table.seats { width: 100%; border-collapse: collapse; font-size: 20px; line-height: 1.2; margin: 0 0 4px; }
+.seats td { padding: 2px 4px 1px; border-bottom: 1px solid; vertical-align: top; }
+.seats .d { width: 24px; font-weight: bold; padding-left: 0; }
+.seats .nm { white-space: nowrap; }
+.seats .st { text-align: right; white-space: nowrap; padding-right: 12px; }
+.seats .la { width: 44%; }
+.seats tr.act td { font-weight: bold; }
+.seats tr.act .la { text-decoration: underline; }
+.seats tr.gone td { font-style: italic; }
+.cards { font-size: 22px; margin: 0; line-height: 1.35; }
+.cards .k { display: inline-block; min-width: 76px; font-size: 18px; }
+.cards .mono { font-size: 24px; }
+.pot { float: right; font-size: 22px; font-weight: bold; }
+.dim { font-size: 18px; font-style: italic; }
+.res { font-weight: bold; margin: 2px 0 0; font-size: 18px; line-height: 1.25; }
+.note { font-size: 17px; margin: 2px 0 0; line-height: 1.25; white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.z2 .note.old, .z3 .note.old { display: none; }
+.bar { padding-top: 6px; }
+.bar .rt { margin-top: 6px; }
+.raises { -webkit-align-items: center; align-items: center; }
+.rw { font-size: 18px; margin-right: 2px; }
+.rz { padding: 3px 8px; min-width: 84px; min-height: 52px; font-size: 18px; line-height: 1.15; }
+.rz .amt { font-weight: normal; }
+.hist p { font-size: 19px; line-height: 1.3; margin: 0 0 4px; }
+.pg-no { font-size: 18px; font-weight: normal; }
+.dl { font-weight: bold; font-size: 18px; margin: 6px 0 0; }
+.deck { font-size: 15px; line-height: 1.3; word-break: break-all; margin: 0; }

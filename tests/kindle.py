@@ -61,18 +61,38 @@ class Fit:
         return self.content_height <= self.height - SLACK and self.scroll_width <= self.width
 
 
+_pw = None  # one Playwright for the process: its sync API can't be started twice in one thread
+_pw_users = 0
+
+
+def _playwright():
+    global _pw, _pw_users
+    from playwright.sync_api import sync_playwright
+    if _pw is None:
+        _pw = sync_playwright().start()
+    _pw_users += 1
+    return _pw
+
+
+def _release_playwright():
+    global _pw, _pw_users
+    _pw_users -= 1
+    if _pw_users == 0 and _pw is not None:
+        _pw.stop()
+        _pw = None
+
+
 class Kindle:
-    """One browser for a whole test session; pages are cheap."""
+    """One browser for a whole test session; pages are cheap. Several Kindles may be open at once."""
 
     def __init__(self, size: str = "pw5"):
-        from playwright.sync_api import sync_playwright
         if not font_installed():
             _require("URW Bookman font missing: apt-get install fonts-urw-base35")
-        self._pw = sync_playwright().start()
+        self._pw = _playwright()
         try:
             self.browser = self._pw.chromium.launch(executable_path=chromium_path())
         except Exception as e:  # noqa: BLE001
-            self._pw.stop()
+            _release_playwright()
             _require(f"no Chromium for Playwright ({e.__class__.__name__}); set CHROMIUM_PATH")
         self.size = size
         self.errors: list[str] = []
@@ -107,7 +127,7 @@ class Kindle:
     def close(self):
         self.ctx.close()
         self.browser.close()
-        self._pw.stop()
+        _release_playwright()
 
 
 def free_port() -> int:
