@@ -114,8 +114,8 @@ def assert_balanced(c):
 def test_lobby_stakes_are_buttons_and_locked_stakes_say_what_they_need(client):
     t = client.get("/cash").text
     assert "<select" not in t and pri_count(t) == 1
-    assert re.search(r'class="btn pri wide two" type="submit" name="bb" value="4">Sit at 2/4', t)
-    assert re.search(r'class="btn rz" type="submit" name="bb" value="2">1/2<br><span class="amt">200<', t)
+    assert re.search(r'class="btn pri wide two" type="submit" name="bb" value="2">Sit at 1/2', t)  # never sat
+    assert re.search(r'class="btn rz" type="submit" name="bb" value="4">2/4<br><span class="amt">400<', t)
     for need in ("5/10 needs 5,000", "10/20 needs 10,000", "25/50 needs 25,000"):
         assert need in t
     assert 'value="10"' not in t
@@ -123,10 +123,14 @@ def test_lobby_stakes_are_buttons_and_locked_stakes_say_what_they_need(client):
     assert 'name="seats" value="2"' in client.get("/cash?seats=2").text
 
 
-def test_default_stake_is_the_highest_affordable_capped_at_5_10_for_new_players():
+def test_default_stake_is_the_lowest_until_you_have_sat_then_the_highest_affordable_capped_at_5_10():
     assert cash.default_stake(999) is None
-    assert cash.default_stake(1000) == (1, 2) and cash.default_stake(2500) == (2, 4)
-    assert cash.default_stake(5000) == (5, 10) and cash.default_stake(1_000_000) == (5, 10)
+    assert cash.default_stake(1000) == (1, 2) and cash.default_stake(2500) == (1, 2)  # never sat: 1/2
+    assert cash.default_stake(1_000_000) == (1, 2)
+    assert cash.default_stake(999, max_bb_played=2) is None
+    assert cash.default_stake(2500, max_bb_played=2) == (2, 4)  # sat once: today's rule
+    assert cash.default_stake(5000, max_bb_played=2) == (5, 10)
+    assert cash.default_stake(1_000_000, max_bb_played=4) == (5, 10)
     assert cash.default_stake(1_000_000, max_bb_played=20) == (10, 20)
     assert cash.default_stake(1_000_000, max_bb_played=50) == (25, 50)
     assert cash.default_stake(12_000, max_bb_played=50) == (10, 20)
@@ -136,7 +140,7 @@ def test_a_rich_player_sees_every_stake_and_once_seated_higher_defaults_there(cl
     client.get("/")
     store_of(client).add_chips(aid(client), 100_000, "bonus")
     t = client.get("/cash").text
-    assert "Sit at 5/10" in t and 'value="50">25/50' in t and "needs" not in t and "<select" not in t
+    assert "Sit at 1/2" in t and 'value="50">25/50' in t and "needs" not in t and "<select" not in t  # never sat
     sit(client, bb=20)
     leave(client)
     assert "Sit at 10/20" in client.get("/cash").text
@@ -475,10 +479,11 @@ def test_session_line():
 
 
 def test_raise_options_interface():
-    view = {"cur": 4, "pot_total": 6}
-    legal = {"min_raise_to": 8, "max_raise_to": 400, "call_amount": 2}
+    h = engine.new_hand([400] * 6, 0, 2, 4, list(range(52)))  # 2/4, 100bb, UTG first in
+    view = engine.public_view(h, h.to_act)
+    legal = view["legal"]
     opts = betsizes.raise_options(view, legal, 4)
-    assert opts == [("All in", 400), ("Pot", 12), ("1/2 pot", 8)] or opts[0] == ("All in", 400)
+    assert opts == [("All in", 400), ("3bb", 12), ("2bb", 8), ("2.5bb", 10)]
     assert all(isinstance(lbl, str) and 8 <= to <= 400 for lbl, to in opts)
     assert len({to for _, to in opts}) == len(opts)
     assert betsizes.raise_options(view, None, 4) == []

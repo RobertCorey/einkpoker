@@ -74,7 +74,20 @@ def showdown_side_pots() -> dict:
     return _done(g, h, "result")
 
 
-STATES = {"your-turn": your_turn_flop, "bot-all-in": bot_all_in_facing_you, "showdown": showdown_side_pots}
+def four_raises_turn() -> dict:
+    """Your turn to bet on the turn, deep: the widest raise row (All in, 150%, 33%, 75%), with notes."""
+    g, h = _game(6, [12345] * 6, 0, _deck("Ah Kd 2c 3c 4c 5c 6c 7c 8c 9c Tc Jc Qh Qs Qd 9h 8h"))
+    for k, to in [("fold", None)] * 3 + [("raise", 500), ("call", None), ("call", None),
+                                         ("check", None), ("check", None), ("raise", 500), ("call", None),
+                                         ("call", None), ("check", None), ("check", None)]:
+        engine.act(h, h.to_act, k, to)
+    assert h.to_act == 0 and h.street == "turn"
+    g["notes"], g["skipped"] = NOTES[-2:], 7
+    return _done(g, h, "act")
+
+
+STATES = {"your-turn": your_turn_flop, "bot-all-in": bot_all_in_facing_you, "four-raises": four_raises_turn,
+          "showdown": showdown_side_pots}  # showdown last: the fit test reads its hand history next
 
 
 def install(store, account_id: int, g: dict):

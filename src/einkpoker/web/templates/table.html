@@ -36,7 +36,8 @@
 <form method="post" action="{{ base }}/act">
 {{ ids }}
 {% if raises %}
-<div class="rt raises"><span class="rw">{{ raises[0].word }}</span>{% for o in raises %}<button class="btn rz" type="submit" name="a" value="r{{ o.to }}">{{ o.label }}<br><span class="amt">{{ chips(o.to) }}</span></button>{% endfor %}</div>
+{# With four buttons there's no room for the word; the amount lines ("to 150", "bet 40") say it. #}
+<div class="rt raises">{% if raises | length < 4 %}<span class="rw">{{ raises[0].word }}</span>{% endif %}{% for o in raises %}<button class="btn rz" type="submit" name="a" value="r{{ o.to }}">{{ o.label }}<br><span class="amt">{{ o.amount }}</span></button>{% endfor %}</div>
 {% endif %}
 <div class="rt"><button class="btn" type="submit" name="a" value="fold">Fold</button>{% if lg.can_check %}<button class="btn pri wide" type="submit" name="a" value="check">Check</button>{% else %}<button class="btn pri wide" type="submit" name="a" value="call">Call {{ chips(lg.call_amount) }}</button>{% endif %}</div>
 </form>

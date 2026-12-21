@@ -7,7 +7,7 @@ from einkpoker.store import Store
 from einkpoker.web import cash
 from einkpoker.web.accounts import longest_name
 from einkpoker.web.security import COOKIE, hash_token, new_token
-from test_table_fit import check
+from test_table_fit import check, check_raise_row
 
 pytestmark = pytest.mark.browser
 TALLEST = {}
@@ -65,6 +65,8 @@ def test_cash_screens_fit(server, rich, k, size, night, zoom):
         if which == "cash-short":
             assert k.page.locator("button", has_text="Top up").count() == 1
             assert k.page.locator(".rz").count() >= 2  # the raise row as well
+        if which == "cash-four-raises":
+            check_raise_row(k, f"{tag} {which}", 4)
         if which == "cash-busted":
             assert "Rebuy" in k.page.locator(".pri").inner_text()
         TALLEST[(size, zoom)] = max(TALLEST.get((size, zoom), (0, "")), (nat, which))
