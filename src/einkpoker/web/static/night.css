@@ -1,0 +1,7 @@
+/* Night mode: the same page, inverted. Loaded after base.css when the ep_night cookie is 1. */
+html, body { background: #000; color: #fff; }
+a, .brand { color: #fff; }
+.btn { background: #000; color: #fff; border-color: #fff; }
+.pri { background: #fff; color: #000; }
+.chip span { border-color: #fff; }
+.chip input:checked + span { background: #fff; color: #000; }

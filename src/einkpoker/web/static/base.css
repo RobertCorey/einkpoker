@@ -1,0 +1,52 @@
+/* Einkpoker page kit for e-ink: 618x716 CSS px (and 636x740), black on white, no images, no animation.
+   Layout: body is a column at least one screen tall; .pg holds the content, .bar sits at the bottom with the
+   right-aligned button rows (.rt). The default action (.pri, one per page) is last in the bottom row, at the
+   right edge, where the right thumb rests. Text size is CSS zoom on .pg and .bar (classes z0..z3). */
+html { background: #fff; }
+* { box-sizing: border-box; }
+body {
+  margin: 0; min-height: 100vh; padding: 10px 16px 28px;
+  display: -webkit-flex; display: flex; -webkit-flex-direction: column; flex-direction: column;
+  font-family: Bookerly, Georgia, serif; font-size: 22px; line-height: 1.4;
+  color: #000; background: #fff;
+  -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: none; cursor: pointer;
+}
+.z1 { zoom: 1.1; } .z2 { zoom: 1.2; } .z3 { zoom: 1.3; }
+.bar { margin-top: auto; padding-top: 12px; }
+.top { margin: 0 0 10px; font-size: 18px; }
+.brand { font-weight: bold; color: #000; text-decoration: none; letter-spacing: .04em; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 12px; }
+p { margin: 0 0 12px; }
+a { color: #000; }
+.small { font-size: 18px; }
+.who { font-weight: bold; margin-bottom: 4px; }
+.big { font-size: 34px; font-weight: bold; margin-bottom: 16px; }
+.lbl { font-weight: bold; margin: 12px 0 6px; }
+.mono { font-family: monospace; }
+table.kv { border-collapse: collapse; margin: 0 0 12px; }
+.kv th { text-align: left; font-weight: normal; padding: 2px 24px 2px 0; }
+.kv td { text-align: right; font-weight: bold; padding: 2px 0; }
+.hands td { text-align: left; font-weight: normal; }
+
+/* Buttons: 3px black borders, no radius, no browser styling. Links and <button>s look the same. */
+.btn {
+  display: inline-block; -webkit-appearance: none; appearance: none; border-radius: 0;
+  border: 3px solid #000; background: #fff; color: #000; font: inherit; line-height: 1.2;
+  padding: 12px 18px; min-height: 56px; min-width: 56px; margin: 0; text-align: center;
+  text-decoration: none; cursor: pointer;
+}
+.pri { background: #000; color: #fff; font-weight: bold; }
+.wide { min-width: 220px; }
+/* Right-aligned button rows. Chromium 80 has no flex gap, so space with margins. */
+.rt {
+  display: -webkit-flex; display: flex; -webkit-justify-content: flex-end; justify-content: flex-end;
+  -webkit-flex-wrap: wrap; flex-wrap: wrap; margin-top: 10px;
+}
+.rt > * { margin-left: 10px; }
+
+/* Radio "chips": never <select>. The input is hidden; the label is the tap target. */
+.chips { display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; }
+.chip { display: block; position: relative; margin: 0 10px 10px 0; cursor: pointer; }
+.chip input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; margin: 0; }
+.chip span { display: block; border: 3px solid #000; padding: 10px 16px; min-height: 52px; }
+.chip input:checked + span { background: #000; color: #fff; font-weight: bold; }
