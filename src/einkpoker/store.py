@@ -76,6 +76,22 @@ MIGRATIONS: list[list[str]] = [
         "ALTER TABLE device_tokens ADD COLUMN issued_at INTEGER NOT NULL DEFAULT 0",
         "UPDATE device_tokens SET issued_at=created_at",
     ],
+    # 3: player feedback from the Feedback link (web/feedback.py; read with `python -m einkpoker.feedback`).
+    [
+        """CREATE TABLE feedback (
+            id INTEGER PRIMARY KEY,
+            at INTEGER NOT NULL,
+            account_id INTEGER REFERENCES accounts(id),
+            device BLOB,
+            from_path TEXT,
+            reasons TEXT NOT NULL,
+            text TEXT NOT NULL,
+            user_agent TEXT,
+            viewport TEXT,
+            context TEXT)""",
+        "CREATE INDEX feedback_device ON feedback(device, at)",
+        "CREATE INDEX feedback_at ON feedback(at)",
+    ],
 ]
 
 
@@ -275,6 +291,11 @@ class Store:
                               (account_id, kind)).fetchone()
         return json.loads(r["data"]) if r else None
 
+    def game_kinds(self, account_id: int) -> list[str]:
+        """The kinds of saved game this account has, in name order."""
+        return [r[0] for r in self.conn.execute("SELECT kind FROM saved_games WHERE account_id=? ORDER BY kind",
+                                                (account_id,))]
+
     def delete_game(self, account_id: int, kind: str) -> None:
         self.conn.execute("DELETE FROM saved_games WHERE account_id=? AND kind=?", (account_id, kind))
 
@@ -292,9 +313,45 @@ class Store:
         keep = self.EVENTS_KEEP if keep is None else keep
         self.conn.execute("DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - ?", (keep,))
 
+    def last_event(self, account_id: int, kind: str, skip_path: str | None = None) -> dict | None:
+        """The account's newest analytics event of this kind (ignoring those from `skip_path`), or None."""
+        r = self.conn.execute("SELECT * FROM events WHERE account_id=? AND kind=? AND path IS NOT ? "
+                              "ORDER BY id DESC LIMIT 1", (account_id, kind, skip_path)).fetchone()
+        return {**dict(r), "data": json.loads(r["data"])} if r else None
+
     def events(self, kind: str | None = None, limit: int = 100) -> list[dict]:
         q, args = "SELECT * FROM events", []
         if kind:
             q, args = q + " WHERE kind=?", [kind]
         rows = self.conn.execute(q + " ORDER BY id DESC LIMIT ?", (*args, limit)).fetchall()
         return [{**dict(r), "data": json.loads(r["data"])} for r in rows]
+
+    # --- feedback ---------------------------------------------------------------------------------------------
+    def add_feedback(self, account_id: int | None, device: bytes | None, from_path: str, reasons: list[str],
+                     text: str, user_agent: str | None = None, viewport: dict | None = None,
+                     context: list | None = None) -> int:
+        """Store one piece of player feedback. viewport and context are JSON-ready (context: table snapshots)."""
+        def js(v):
+            return None if v is None else json.dumps(v, separators=(",", ":"), allow_nan=False)
+        return self.conn.execute(
+            "INSERT INTO feedback(at, account_id, device, from_path, reasons, text, user_agent, viewport, context) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (self.now(), account_id, device, from_path, js(reasons), text, user_agent, js(viewport),
+             js(context))).lastrowid
+
+    def feedback_count(self, device: bytes, since: int) -> int:
+        return self.conn.execute("SELECT COUNT(*) FROM feedback WHERE device=? AND at>=?",
+                                 (device, since)).fetchone()[0]
+
+    def feedback(self, since: int = 0, limit: int = 100) -> list[dict]:
+        """Feedback at or after `since`, newest first, with JSON fields decoded (no device hash)."""
+        rows = self.conn.execute("SELECT id, at, account_id, from_path, reasons, text, user_agent, viewport, "
+                                 "context FROM feedback WHERE at>=? ORDER BY id DESC LIMIT ?",
+                                 (since, limit)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            for k in ("reasons", "viewport", "context"):
+                d[k] = json.loads(d[k]) if d[k] is not None else None
+            out.append(d)
+        return out
