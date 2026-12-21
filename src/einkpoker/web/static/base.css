@@ -50,3 +50,20 @@ table.kv { border-collapse: collapse; margin: 0 0 12px; }
 .chip input { position: absolute; left: 0; top: 0; width: 1px; height: 1px; opacity: 0; margin: 0; }
 .chip span { display: block; border: 3px solid #000; padding: 10px 16px; min-height: 52px; }
 .chip input:checked + span { background: #000; color: #fff; font-weight: bold; }
+
+/* The Feedback link: top right of every page (far from the bottom-right thumb zone), never a .pri. */
+.top .fb { float: right; margin-left: 18px; }
+/* The feedback page: smaller chips so seven reasons, a note box and the bar fit at the largest text size. */
+.fbform .lbl { margin: 0 0 6px; }
+.fbform .chip { margin: 0 8px 8px 0; }
+.fbform .chip span { padding: 6px 12px; min-height: 46px; font-size: 19px; line-height: 1.6; }
+.fbform .chip input:checked + span { font-weight: normal; }  /* bold would rewrap the chips */
+.fbform .opt { font-weight: normal; font-size: 18px; }
+.fbform textarea { display: block; width: 100%; height: 84px; font: inherit; font-size: 19px; line-height: 1.3;
+  border: 3px solid #000; border-radius: 0; padding: 6px 8px; margin: 0 0 8px; background: #fff; color: #000;
+  -webkit-appearance: none; appearance: none; resize: none; }
+.err { font-weight: bold; }
+/* The top line holds the brand, the table's links and Feedback on one line: at the larger text sizes it grows
+   only to about 1.12x, so it never wraps onto the table. */
+.z2 .top { zoom: .93; }
+.z3 .top { zoom: .86; }

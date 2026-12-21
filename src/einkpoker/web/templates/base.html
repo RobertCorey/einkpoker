@@ -12,7 +12,7 @@
 </head>
 <body{% block bodyattrs %}{% endblock %}>
 <div class="pg z{{ prefs.size }}">
-<header class="top"><a class="brand" href="/">Einkpoker</a>{% block top %}{% endblock %}</header>
+<header class="top">{% if request.url.path != "/feedback" %}{% if request.query_params.get("fb") == "1" %}<span class="fb">Thanks, saved.</span>{% else %}<a class="fb" href="/feedback?from={{ (request.url.path ~ ("?" ~ request.url.query if request.url.query else ""))|urlencode }}">Feedback</a>{% endif %}{% endif %}<a class="brand" href="/">Einkpoker</a>{% block top %}{% endblock %}</header>
 {% block main %}{% endblock %}
 </div>
 <div class="bar z{{ prefs.size }}">

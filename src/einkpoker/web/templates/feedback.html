@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Feedback · Einkpoker{% endblock %}
+{% block bodyattrs %} data-typing-ok{% endblock %}
+{% block main %}
+<form id="fb" class="fbform" method="post" action="/feedback">
+{{ csrf_field }}<input type="hidden" name="from" value="{{ from_path }}">
+<p class="lbl">Feedback: tap any that fit</p>
+<div class="chips">
+{% for key, label in reasons %}
+<label class="chip"><input type="checkbox" name="r" value="{{ key }}"{% if key in chosen %} checked{% endif %}><span>{{ label }}</span></label>
+{% endfor %}
+</div>
+<p class="lbl">Anything to add? <span class="opt">(optional)</span></p>
+<textarea name="text" rows="2" maxlength="{{ max_text }}">{{ text }}</textarea>
+</form>
+{% if error %}<p class="err">{{ error }}</p>{% else %}<p class="small">Saved with what was on your table. No reply comes back.</p>{% endif %}
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="{{ from_path }}">Back</a><button class="btn pri wide" form="fb" type="submit">Send</button></div>
+{% endblock %}
