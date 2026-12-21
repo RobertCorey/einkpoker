@@ -35,6 +35,7 @@ from starlette.routing import Route
 
 from einkpoker.poker import bots, engine, sim
 from einkpoker.store import InsufficientChips
+from einkpoker.web import career
 from einkpoker.web import tableview as tv
 from einkpoker.web.accounts import require_account
 from einkpoker.web.game import apply_action
@@ -218,8 +219,10 @@ def deal(g, wallet: Wallet):
     return tv.new_hand(g, g["stacks"], g["button"], g["sb"], g["bb"])
 
 
-def book(g, h):
-    """Book a finished hand: results, the bots' memory, the stacks the next hand starts from."""
+def book(g, h, auto: bool = False):
+    """Book a finished hand: results, the bots' memory, the stacks the next hand starts from, and the career queue
+    (career.note_hand; `auto`: you didn't play it to the end yourself)."""
+    career.note_hand(g, h, auto)
     bots.observe(g["memory"], h)
     for s in range(g["n"]):
         d = h.stacks[s] - h.start_stacks[s]
@@ -279,7 +282,7 @@ def finish_for_leaving(g, h, rng):
     sim.bot_turns(h, style_map(g, h), rng, g["memory"], mode="cash")
     if not h.finished:  # pragma: no cover - with you folded, only bots are left to act
         raise RuntimeError("hand did not finish")
-    book(g, h)
+    book(g, h, auto=True)
     return h
 
 
@@ -322,6 +325,7 @@ def _wallet(store, account_id):
 def _save(store, account_id, g, h):
     g["hand"], g["seq"] = h.to_dict(), h.seq
     tv.mark_shown(g, h)
+    career.flush(store, account_id, g, cash=True)
     store.save_game(account_id, KIND, g)
     return tv.redirect("/cash")
 
@@ -342,7 +346,8 @@ def lobby(request):
     d = default_stake(bank, st["max_bb"])
     return render(request, "cash_lobby.html", account=acct, seats=n, rows=rows,
                   default=stake_name(*d) if d else None, last=st["last"], autotopup=st["autotopup"],
-                  autofold=tv.autofold_pct(store, acct.id))
+                  autofold=tv.autofold_pct(store, acct.id),
+                  career={"refill": career.refill_offer(store, acct.id), "bonus": None})
 
 
 def _table(request, acct, store, g):
@@ -358,7 +363,8 @@ def _table(request, acct, store, g):
                and behind < TOPUP_BELOW_BB * g["bb"] and topup_amount(g, bank) > 0)
     rebuy = topup_amount(g, bank) if g["phase"] == "busted" else 0
     cash = {"stack": behind, "line": line, "topup": "Top up" if can_top else "",
-            "rebuy": f"Rebuy {tv.chips(rebuy)}" if rebuy else ""}
+            "rebuy": f"Rebuy {tv.chips(rebuy)}" if rebuy else "",
+            "refill": career.refill_offer(store, acct.id) if g["phase"] == "busted" else 0}
     return render(request, "table.html", account=acct, base="/cash", cash=cash,
                   autofold=tv.autofold_pct(store, acct.id), **ctx)
 
@@ -464,6 +470,8 @@ def leave(request, form):
         out = g["stacks"][HERO]
         if out:
             store.add_chips(acct.id, out, "cash_out", ref=g["id"])
+        career.flush(store, acct.id, g, cash=True)
+        career.record_session(store, acct.id, g)
         st = _stats(store, acct.id)
         st["sessions"] += 1
         st["hands"] += g["hands"]

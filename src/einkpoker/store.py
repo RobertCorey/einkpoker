@@ -1,7 +1,9 @@
 """SQLite storage: accounts, device tokens, the chip ledger, saved games and analytics events.
 
 One file, `$EINKPOKER_DATA/einkpoker.sqlite3`, in WAL mode. Migrations are numbered lists of SQL statements
-tracked by `PRAGMA user_version` and run when a `Store` opens the file. Append new ones; never edit old ones.
+tracked by `PRAGMA user_version` and run when a `Store` opens the file. Append new ones; never edit old ones. A
+migration that must copy data out of JSON (saved games) also has a Python backfill in `BACKFILLS`, run right after
+its statements in the same transaction.
 
 Chips: the bankroll is never stored. It is `SUM(delta)` over the account's ledger rows, and every movement is one row
 with a reason from `REASONS`. There is deliberately no way to move chips between accounts (docs/design.md, "Honest
@@ -29,6 +31,57 @@ STARTING_CHIPS = 2500
 GRANT_REASONS = frozenset({"start", "bonus", "refill"})
 GAME_REASONS = frozenset({"sng_buyin", "sng_prize", "cash_buyin", "cash_out"})
 REASONS = GRANT_REASONS | GAME_REASONS
+
+def _backfill_career(c: sqlite3.Connection):
+    """Migration 4: career rows from what M1 kept. Sit-and-go results come from the ledger (a buy-in row and maybe a
+    prize row per game id; the last finished game's saved copy gives its exact seats and place, otherwise seats and
+    place are read off the prize: 2x the buy-in is a heads-up win, 3x a 3-seat win, 3.9x a 6-seat win, 2.1x 6-seat
+    second). Cash hands by stake only where the stake is certain: the table you're seated at, and finished sessions
+    when there was only one (or all were at 1/2, the lowest stake). XP: 10 per finished sit-and-go, 20 more per win
+    (old hands earn none: auto-folded ones can't be told apart). Everything else starts from zero."""
+    for (aid,) in c.execute("SELECT id FROM accounts").fetchall():
+        games = {k: json.loads(d) for k, d in c.execute(
+            "SELECT kind, data FROM saved_games WHERE account_id=?", (aid,))}
+        running = (games.get("sng") or {}).get("id")
+        done = games.get("sng_done") or {}
+        buyins, prizes, at = {}, {}, {}
+        for reason, delta, ref, t in c.execute("SELECT reason, delta, ref, created_at FROM ledger WHERE account_id=? "
+                                               "AND reason IN ('sng_buyin','sng_prize') AND ref IS NOT NULL "
+                                               "ORDER BY id", (aid,)):
+            (buyins if reason == "sng_buyin" else prizes)[ref] = (buyins if reason == "sng_buyin" else prizes).get(
+                ref, 0) + abs(delta)
+            at[ref] = t
+        xp = 0
+        for ref, buyin in buyins.items():
+            if ref == running:
+                continue
+            prize = prizes.get(ref, 0)
+            if done.get("id") == ref:
+                seats, place = done.get("n"), done.get("place")
+            else:
+                second = 6 * buyin * 35 // 100  # web/game.py prizes(): the winner takes the rest of the pool
+                read = {2 * buyin: (2, 1), 3 * buyin: (3, 1), 6 * buyin - second: (6, 1), second: (6, 2)}
+                seats, place = read.get(prize, (None, None))
+            c.execute("INSERT OR IGNORE INTO sng_results(account_id, game, seats, buyin, place, prize, at) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?)", (aid, ref, seats, buyin, place, prize, at[ref]))
+            xp += 10 + (20 if place == 1 else 0)
+        cash = games.get("cash")
+        if cash and cash.get("hands"):
+            c.execute("INSERT INTO cash_stakes(account_id, sb, bb, hands, net) VALUES (?, ?, ?, ?, ?) "
+                      "ON CONFLICT(account_id, bb) DO UPDATE SET hands=hands+excluded.hands, net=net+excluded.net",
+                      (aid, cash["sb"], cash["bb"], cash["hands"], cash["net"]))
+        st = games.get("cash_stats") or {}
+        last = st.get("last") or {}
+        best = None
+        if last.get("bb"):
+            best = last.get("net", 0) / last["bb"]
+            if st.get("hands") and (st.get("sessions") == 1 or st.get("max_bb") == 2):
+                c.execute("INSERT INTO cash_stakes(account_id, sb, bb, hands, net) VALUES (?, ?, ?, ?, ?) "
+                          "ON CONFLICT(account_id, bb) DO UPDATE SET hands=hands+excluded.hands, net=net+excluded.net",
+                          (aid, last["bb"] // 2, last["bb"], st["hands"], st.get("net", 0)))
+        if xp or best is not None:
+            c.execute("INSERT INTO career(account_id, xp, best_session_bb) VALUES (?, ?, ?)", (aid, xp, best))
+
 
 MIGRATIONS: list[list[str]] = [
     # 1: the M1 schema.
@@ -92,7 +145,43 @@ MIGRATIONS: list[list[str]] = [
         "CREATE INDEX feedback_device ON feedback(device, at)",
         "CREATE INDEX feedback_at ON feedback(at)",
     ],
+    # 4: the career layer (web/career.py): daily bonus and refill state, XP, cash results by stake, sit-and-go
+    # results, and the record needed for trophies. A bonus or refill is granted at most once per account and day:
+    # its ledger ref is "bonus:<UTC date>" / "refill:<UTC date>", and this index refuses a second one.
+    [
+        """CREATE TABLE career (
+            account_id INTEGER PRIMARY KEY REFERENCES accounts(id),
+            xp INTEGER NOT NULL DEFAULT 0,
+            xp_day TEXT NOT NULL DEFAULT '',
+            xp_today INTEGER NOT NULL DEFAULT 0,
+            bonus_day TEXT NOT NULL DEFAULT '',
+            bonus_streak INTEGER NOT NULL DEFAULT 0,
+            refill_day TEXT NOT NULL DEFAULT '',
+            best_session_bb REAL,
+            big_pot INTEGER NOT NULL DEFAULT 0,
+            big_pot_bb INTEGER NOT NULL DEFAULT 0)""",
+        """CREATE TABLE cash_stakes (
+            account_id INTEGER NOT NULL REFERENCES accounts(id),
+            sb INTEGER NOT NULL,
+            bb INTEGER NOT NULL,
+            hands INTEGER NOT NULL DEFAULT 0,
+            net INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (account_id, bb))""",
+        """CREATE TABLE sng_results (
+            id INTEGER PRIMARY KEY,
+            account_id INTEGER NOT NULL REFERENCES accounts(id),
+            game TEXT NOT NULL,
+            seats INTEGER,
+            buyin INTEGER NOT NULL,
+            place INTEGER,
+            prize INTEGER NOT NULL DEFAULT 0,
+            at INTEGER NOT NULL,
+            UNIQUE (account_id, game))""",
+        "CREATE UNIQUE INDEX ledger_grant_once ON ledger(account_id, reason, ref) "
+        "WHERE reason IN ('bonus', 'refill') AND ref IS NOT NULL",
+    ],
 ]
+BACKFILLS = {4: _backfill_career}  # migration number -> fn(connection), run after that migration's statements
 
 
 class InsufficientChips(Exception):
@@ -184,6 +273,8 @@ class Store:
             for i, statements in enumerate(MIGRATIONS[v:], start=v + 1):
                 for stmt in statements:
                     c.execute(stmt)
+                if i in BACKFILLS:
+                    BACKFILLS[i](c)
                 c.execute(f"PRAGMA user_version={i}")
 
     @property
@@ -277,6 +368,52 @@ class Store:
     def ledger(self, account_id: int, limit: int = 50) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT id, delta, reason, ref, created_at FROM ledger WHERE account_id=? "
                                  "ORDER BY id DESC LIMIT ?", (account_id, limit)).fetchall()
+
+    def has_grant(self, account_id: int, reason: str, ref: str) -> bool:
+        return self.conn.execute("SELECT 1 FROM ledger WHERE account_id=? AND reason=? AND ref=?",
+                                 (account_id, reason, ref)).fetchone() is not None
+
+    # --- career (web/career.py) -------------------------------------------------------------------------------
+    CAREER_FIELDS = ("xp", "xp_day", "xp_today", "bonus_day", "bonus_streak", "refill_day", "best_session_bb",
+                     "big_pot", "big_pot_bb")
+
+    def career(self, account_id: int) -> dict:
+        """The account's career row as a dict (defaults if it has none yet)."""
+        r = self.conn.execute("SELECT * FROM career WHERE account_id=?", (account_id,)).fetchone()
+        if r:
+            return {k: r[k] for k in self.CAREER_FIELDS}
+        return {"xp": 0, "xp_day": "", "xp_today": 0, "bonus_day": "", "bonus_streak": 0, "refill_day": "",
+                "best_session_bb": None, "big_pot": 0, "big_pot_bb": 0}
+
+    def update_career(self, account_id: int, **fields) -> None:
+        bad = set(fields) - set(self.CAREER_FIELDS)
+        if bad:
+            raise ValueError(f"unknown career fields {sorted(bad)}")
+        cols = ", ".join(fields)
+        marks = ", ".join("?" * len(fields))
+        sets = ", ".join(f"{k}=excluded.{k}" for k in fields)
+        self.conn.execute(f"INSERT INTO career(account_id, {cols}) VALUES (?, {marks}) "
+                          f"ON CONFLICT(account_id) DO UPDATE SET {sets}", (account_id, *fields.values()))
+
+    def add_cash_hands(self, account_id: int, sb: int, bb: int, hands: int, net: int) -> None:
+        self.conn.execute("INSERT INTO cash_stakes(account_id, sb, bb, hands, net) VALUES (?, ?, ?, ?, ?) "
+                          "ON CONFLICT(account_id, bb) DO UPDATE SET hands=hands+excluded.hands, "
+                          "net=net+excluded.net", (account_id, sb, bb, hands, net))
+
+    def cash_stakes(self, account_id: int) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT sb, bb, hands, net FROM cash_stakes WHERE account_id=? AND hands>0 "
+                                 "ORDER BY bb", (account_id,)).fetchall()
+
+    def add_sng_result(self, account_id: int, game: str, seats: int, buyin: int, place: int, prize: int) -> bool:
+        """Record a finished sit-and-go once (by game id). False if it was already recorded."""
+        cur = self.conn.execute("INSERT OR IGNORE INTO sng_results(account_id, game, seats, buyin, place, prize, at) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?)", (account_id, game, seats, buyin, place, prize,
+                                                                 self.now()))
+        return cur.rowcount == 1
+
+    def sng_results(self, account_id: int) -> list[sqlite3.Row]:
+        return self.conn.execute("SELECT game, seats, buyin, place, prize, at FROM sng_results WHERE account_id=? "
+                                 "ORDER BY id", (account_id,)).fetchall()
 
     # --- saved games ------------------------------------------------------------------------------------------
     def save_game(self, account_id: int, kind: str, data) -> None:

@@ -1,0 +1,8 @@
+{# The refill or, once that's settled, the daily bonus: one row of text and a Claim button, never the .pri. The
+   refill comes first because claiming the bonus first could lift you over the refill line. #}
+{% set back = back | default("/") %}
+{% if career.refill %}
+<form class="rt offer" method="post" action="/refill" data-refill="{{ career.refill }}">{{ csrf_field }}<input type="hidden" name="back" value="{{ back }}"><span class="ot">Refill: {{ chips(career.refill) }} free chips</span><button class="btn" type="submit">Claim</button></form>
+{% elif career.bonus %}
+<form class="rt offer" method="post" action="/bonus" data-bonus="{{ career.bonus.amount }}">{{ csrf_field }}<input type="hidden" name="back" value="{{ back }}"><span class="ot">Daily bonus: {{ chips(career.bonus.amount) }} (day {{ career.bonus.day }})</span><button class="btn" type="submit">Claim</button></form>
+{% endif %}
