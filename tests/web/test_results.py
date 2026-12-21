@@ -79,32 +79,50 @@ def hero_move(h):
     return "check" if lg.can_check else "fold"
 
 
+RESULTS_WANTED = 8
+MAX_STEPS = 5000
+
+
 @pytest.mark.parametrize("table", ["sng", "cash"])
 @pytest.mark.parametrize("style", ["off", "nit"])
-def test_every_hand_you_were_in_ends_on_its_result(table, style):
+def test_every_hand_you_were_in_ends_on_its_result(table, style, monkeypatch):
+    """Play (calling before the flop, then check or fold) until RESULTS_WANTED result pages have been seen, starting
+    a new table whenever one ends. Every result page must be a hand you were in, and a hand you called in must never
+    be skipped. Decks come from a seeded rng so a run is repeatable; the loop, not one game's luck, gives the count."""
     rng = random.Random(4)
-    if table == "sng":
-        g = game.new_game(6, 250)
-        h = game.deal(g)
-        step = lambda h: game.advance(g, h, rng, style)  # noqa: E731
-    else:
-        g = cash.new_table(6, 1, 2)
-        w = NoWallet()
-        h = cash.deal(g, w)
-        step = lambda h: (cash.advance(g, h, rng, style, w), False)  # noqa: E731
+    deck_rng = random.Random(9)
+
+    def seeded_deck():
+        deck = list(range(52))
+        deck_rng.shuffle(deck)
+        return deck
+    monkeypatch.setattr(tv, "shuffled_deck", seeded_deck)
+
+    def new_table():
+        if table == "sng":
+            g = game.new_game(6, 250)
+            return g, game.deal(g), lambda h: game.advance(g, h, rng, style), lambda: game.deal(g)
+        g, w = cash.new_table(6, 1, 2), NoWallet()
+        return g, cash.deal(g, w), lambda h: (cash.advance(g, h, rng, style, w), False), lambda: cash.deal(g, w)
+
+    g, h, step, deal = new_table()
     h, over = step(h)
-    results = 0
-    for _ in range(300):
-        if over or g["phase"] == "busted":
+    results = tables = 0
+    for _ in range(MAX_STEPS):
+        if results >= RESULTS_WANTED:
             break
+        if over or g["phase"] == "busted":
+            tables += 1
+            g, h, step, deal = new_table()
+            h, over = step(h)
+            continue
         if g["phase"] == "result":
             v = engine.public_view(h, 0)
             assert h.finished and (tv.played(v) or any(e["type"] == "show" and e["seat"] == 0 for e in v["log"]))
             assert g["hand_no"] not in g["autofolded"]
             results += 1
             g["notes"], g["autofolded"], g["skipped"] = [], [], 0
-            h = game.deal(g) if table == "sng" else cash.deal(g, w)
-            h, over = step(h)
+            h, over = step(deal())
             continue
         assert g["phase"] == "act" and h.to_act == 0
         no = g["hand_no"]
@@ -112,11 +130,11 @@ def test_every_hand_you_were_in_ends_on_its_result(table, style):
         mine = any(e["type"] == "action" and e["seat"] == 0 and e["action"] == "call" for e in h.log)
         g["notes"], g["autofolded"], g["skipped"] = [], [], 0
         h, over = step(h)
-        if over or g["phase"] == "busted":
-            break
-        if mine:  # a hand you put chips into stays on screen until you tap Next: nothing after it is dealt yet
+        if mine and not over and g["phase"] != "busted":
+            # a hand you put chips into stays on screen until you tap Next: nothing after it is dealt yet
             assert g["hand_no"] == no, "a hand you were in was skipped"
-    assert results >= 5
+    assert results >= RESULTS_WANTED, (
+        f"only {results} result pages in {MAX_STEPS} steps over {tables + 1} tables ({table}, auto-fold {style})")
 
 
 # --- on the page --------------------------------------------------------------------------------------------------
