@@ -12,3 +12,4 @@ its code lands, and from then on they must pass.
 | test_engine.py | M1 | `einkpoker.poker.engine` exists |
 | test_bots_sim.py (slow, CI) | M1 | `einkpoker.poker.sim` exists |
 | test_kindle_flow.py | M1 | `einkpoker.web.game` exists (home-page fit runs always) |
+| test_cash.py | M1.5 | `einkpoker.web.cash` exists |
