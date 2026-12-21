@@ -20,5 +20,5 @@
 {% endif %}
 {% endblock %}
 {% block bar %}
-<div class="rt">{% if page > 1 %}<a class="btn" href="/play/last?p={{ page - 1 }}">Back a page</a>{% endif %}{% if page < pages %}<a class="btn" href="/play/last?p={{ page + 1 }}">{{ "Deck check" if page == pages - 1 else "Next page" }}</a>{% endif %}<a class="btn pri" href="{{ back }}">{{ "Results" if back == "/play/over" else "Table" }}</a></div>
+<div class="rt">{% if page > 1 %}<a class="btn" href="{{ base }}/last?p={{ page - 1 }}">Back a page</a>{% endif %}{% if page < pages %}<a class="btn" href="{{ base }}/last?p={{ page + 1 }}">{{ "Deck check" if page == pages - 1 else "Next page" }}</a>{% endif %}<a class="btn pri" href="{{ back }}">{{ back_label }}</a></div>
 {% endblock %}

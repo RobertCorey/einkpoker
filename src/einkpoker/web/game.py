@@ -10,68 +10,47 @@ Routes (all under /play):
   GET  /play/over       your place and prize when a sit-and-go ends (carries data-sng-over)
   GET/POST /play/autofold  the opt-in auto-fold setting
 
-How a POST runs: inside one `store.transaction()` it loads the saved game, checks the form's hand and action
-numbers against it (a stale form changes nothing and just redirects), applies your action, lets the bots act on the
-server until it is your turn again or the hand ends, and saves the game. Then it redirects (PRG), so every tap is
-one repaint.
+How a POST runs: inside one `store.transaction()` it loads the saved game, checks the form's game id, hand and
+action numbers against it (a stale form changes nothing and just redirects), applies your action, lets the bots act
+on the server until it is your turn again or the hand ends, and saves the game. Then it redirects (PRG), so every
+tap is one repaint.
 
 Hidden cards never reach a page: templates only get what `public_view(h, HERO)` says, plus the deck and salt of a
 finished hand on the last-hand page (that is the fairness check, docs/design.md section 8: before each hand the
 table shows the first 8 hex chars of sha256(deck text + salt); afterwards the history reveals both).
 
-Saved state (`store.save_game(account, "sng", ...)`) is a plain JSON dict: see `new_game()`.
+Saved state (`store.save_game(account, "sng", ...)`) is a plain JSON dict: see `new_game()`. `migrate()` fills in
+whatever an older save lacks, so every key the code reads is there.
+
+Handlers are plain `def` (Starlette runs them in its thread pool) or, for POSTs, read the form and then hand the
+work to the thread pool: sqlite and the bots' Monte Carlo would otherwise block the event loop.
 """
 from __future__ import annotations
 
-import hashlib
-import random
 import secrets
 
-from starlette.responses import RedirectResponse
 from starlette.routing import Route
 
-from einkpoker.poker import engine
-from einkpoker.poker.cards import fmt
+from einkpoker.poker import bots, engine, sim
 from einkpoker.store import InsufficientChips
+from einkpoker.web import tableview as tv
 from einkpoker.web.accounts import require_account
-from einkpoker.web.render import prefs, render
+from einkpoker.web.render import render
+from einkpoker.web.tableview import (  # noqa: F401 - re-exported: tests and older callers use game.<name>
+    AUTOFOLD_STEPS, HERO, PREFS_KIND, autofolds, awards, cards_text, chips, deck_hash, deck_text, history_lines,
+    name, seat_rows, shuffled_deck, summary,
+)
 
-from einkpoker.poker import bots, ranges, sim
-
-HERO = 0
 KIND = "sng"  # the running sit-and-go
 DONE_KIND = "sng_done"  # the last finished one, for /play/over
-PREFS_KIND = "table_prefs"  # {"autofold": percent}
-VERSION = 1
+VERSION = 2  # 2: game ids in every form, ties split prizes, migrate()
 
 START_STACK = 1500
 TIERS = (100, 250, 500, 1000)
 MAX_SHARE = 0.20  # a buy-in may be at most 20% of the bankroll
 FORMATS = (6, 3, 2)
 PAYOUTS = {2: (100,), 3: (100,), 6: (65, 35)}  # percent of the prize pool by place
-AUTOFOLD_STEPS = (0, 10, 20, 30, 40, 50, 60, 70)
 MAX_HANDS_PER_POST = 200  # auto-folded or folded hands dealt in one request, at most
-
-
-# --- deck and fairness ---------------------------------------------------------------------------------------------
-def deck_text(deck) -> str:
-    return " ".join(fmt(c) for c in deck)
-
-
-def deck_hash(deck, salt: str) -> str:
-    """sha256 of the deck as text ("Ah Kd ...", dealing order) followed directly by the salt, in hex."""
-    return hashlib.sha256((deck_text(deck) + salt).encode()).hexdigest()
-
-
-def shuffled_deck() -> list[int]:
-    deck = list(range(52))
-    secrets.SystemRandom().shuffle(deck)
-    return deck
-
-
-def autofolds(cards, pct: int) -> bool:
-    """True for the worst `pct` percent of starting hands (Chen percentile, as the bots use)."""
-    return pct > 0 and ranges.pct(cards[0], cards[1]) > 1 - pct / 100
 
 
 # --- game state ----------------------------------------------------------------------------------------------------
@@ -100,7 +79,7 @@ def new_game(n: int, buyin: int) -> dict:
     styles = sysrand.sample(list(sim.DEFAULT_STYLES), n - 1)
     return {
         "v": VERSION,
-        "id": secrets.token_hex(8),
+        "id": secrets.token_hex(8),  # in every form, so a page from an earlier game can't act in this one
         "n": n,
         "buyin": buyin,
         "names": [None] + names,  # seat 0 is you
@@ -110,13 +89,42 @@ def new_game(n: int, buyin: int) -> dict:
         "hand_no": 0,
         "hand": None,  # engine.Hand.to_dict() of the hand being played (or just finished)
         "salt": None,
+        "hash": None,  # the first 8 hex chars of the deck hash, shown before the hand
         "phase": "act",  # "act": your turn; "result": a hand you saw to showdown is over, tap Next
         "notes": [],  # one-line summaries of the last two hands skipped since your last action
         "skipped": 0,  # how many were skipped
+        "autofolded": [],  # hand numbers auto-folded since your last action
         "last": None,  # {"no", "hand", "salt"} of the last finished hand
         "busted": [],  # [[seat, hand_no, start_stack]] in the order seats went out
         "memory": bots.new_memory(),  # what the bots have seen players do (public actions only)
     }
+
+
+def migrate(g: dict) -> dict:
+    """Bring a saved game from an older version up to VERSION, in place, and return it. Every key the code reads
+    gets a default, so a save from before a key existed still loads and plays."""
+    n = g.setdefault("n", len(g.get("stacks") or []) or 6)
+    g.setdefault("id", secrets.token_hex(8))
+    g.setdefault("buyin", 0)
+    g.setdefault("names", [None] + list(bots.BOT_NAMES[:n - 1]))
+    g.setdefault("styles", [None] + [sim.DEFAULT_STYLES[i % len(sim.DEFAULT_STYLES)] for i in range(n - 1)])
+    g.setdefault("stacks", [START_STACK] * n)
+    g.setdefault("button", 0)
+    g.setdefault("hand_no", 0)
+    g.setdefault("hand", None)
+    g.setdefault("salt", None)
+    g.setdefault("hash", None)
+    g.setdefault("phase", "act")
+    g.setdefault("notes", [])
+    g.setdefault("skipped", 0)
+    g.setdefault("autofolded", [])
+    g.setdefault("last", None)
+    g.setdefault("busted", [])
+    g.setdefault("memory", bots.new_memory())
+    if g["hash"] is None and g["hand"] and g["salt"]:
+        g["hash"] = deck_hash(engine.Hand.from_dict(g["hand"]).deck, g["salt"])[:8]
+    g["v"] = VERSION
+    return g
 
 
 def style_map(g, h) -> dict:
@@ -128,19 +136,7 @@ def deal(g):
     if g["hand_no"] > 1:
         g["button"] = sim.next_button(g["stacks"], g["button"])
     sb, bb = sim.blinds(g["hand_no"] - 1)
-    deck = shuffled_deck()
-    salt = secrets.token_hex(16)
-    h = engine.new_hand(g["stacks"], g["button"], sb, bb, deck)
-    g["salt"] = salt
-    g["hash"] = deck_hash(deck, salt)[:8]
-    return h
-
-
-def name(g, s) -> str:
-    if s == HERO:
-        return "You"
-    n = g["names"][s]
-    return n if n.startswith("Bot") else f"Bot · {n}"  # bots are always labelled
+    return tv.new_hand(g, g["stacks"], g["button"], sb, bb)
 
 
 def _finish_hand(g, h) -> bool:
@@ -155,13 +151,29 @@ def _finish_hand(g, h) -> bool:
     return g["stacks"][HERO] == 0 or alive == 1
 
 
-def place_of(g) -> int:
+def finish_place(g) -> tuple[int, int]:
+    """(place, tied): your finishing place, and how many others share it. Players who bust on the same hand place
+    by their stacks at the start of that hand; exactly equal stacks tie for the best of the places involved."""
     alive = sum(1 for x in g["stacks"] if x > 0)
     if g["stacks"][HERO] > 0:
-        return 1
+        return 1, 0
     mine = next(b for b in g["busted"] if b[0] == HERO)
-    same = [b for b in g["busted"] if b[1] == mine[1] and b[0] != HERO and b[2] > mine[2]]
-    return alive + 1 + len(same)
+    same = [b for b in g["busted"] if b[1] == mine[1] and b[0] != HERO]
+    better = sum(1 for b in same if b[2] > mine[2])
+    tied = sum(1 for b in same if b[2] == mine[2])
+    return alive + 1 + better, tied
+
+
+def place_of(g) -> int:
+    return finish_place(g)[0]
+
+
+def prize_for(g, place: int, tied: int) -> int:
+    """Your prize: tied players share the prizes of the places they cover, rounded down (the odd chip stays with
+    the house)."""
+    pay = prizes(g["n"], g["buyin"])
+    shared = sum(pay[p - 1] for p in range(place, place + tied + 1) if p <= len(pay))
+    return shared // (tied + 1)
 
 
 def advance(g, h, rng, autofold_pct: int):
@@ -174,11 +186,9 @@ def advance(g, h, rng, autofold_pct: int):
         if not h.finished:
             if h.to_act != HERO:  # pragma: no cover - the bot code must hand back only on our turn
                 raise RuntimeError(f"bots stopped on seat {h.to_act}")
-            lg = engine.legal(h)
-            if (h.street == "preflop" and not lg.can_check and dealt < MAX_HANDS_PER_POST
-                    and autofolds(h.hole[HERO], autofold_pct)):
+            if dealt < MAX_HANDS_PER_POST and tv.should_autofold(h, autofold_pct):
                 engine.act(h, HERO, "fold")
-                g.setdefault("autofolded", []).append(g["hand_no"])
+                g["autofolded"].append(g["hand_no"])
                 continue
             g["phase"] = "act"
             return h, False
@@ -189,144 +199,14 @@ def advance(g, h, rng, autofold_pct: int):
             g["phase"] = "result"
             return h, False
         g["notes"] = (g["notes"] + [summary(g, view, g["hand_no"])])[-2:]
-        g["skipped"] = g.get("skipped", 0) + 1
+        g["skipped"] += 1
         h = deal(g)
         dealt += 1
 
 
-# --- describing hands ------------------------------------------------------------------------------------------------
-def chips(n) -> str:
-    return f"{n:,}"
-
-
-def cards_text(cards) -> str:
-    return " ".join(c if isinstance(c, str) else fmt(c) for c in cards)
-
-
-def awards(g, view) -> list[str]:
-    """'Bot · Mabel wins 600 with two pair, kings and nines', one line per winner (their pots added up), yours
-    first, then the biggest."""
-    won, how, side_only = {}, {}, {}
-    for e in view["log"]:
-        if e["type"] != "award":
-            continue
-        for s, amt in zip(e["seats"], e["amounts"], strict=True):
-            won[s] = won.get(s, 0) + amt
-            how.setdefault(s, e["hand"])
-            side_only[s] = side_only.get(s, True) and e["pot"] != 0
-    out = []
-    for s, amt in sorted(won.items(), key=lambda x: (x[0] != HERO, -x[1])):  # yours first, then biggest
-        verb = "win" if s == HERO else "wins"
-        pot = " (side pot)" if side_only[s] else ""
-        tail = f" with {how[s]}" if how[s] else ""
-        out.append(f"{name(g, s)} {verb} {chips(amt)}{pot}{tail}.")
-    return out
-
-
-def summary(g, view, no) -> str:
-    """One line for a hand you didn't see to the end."""
-    folded = view["folded"][HERO]
-    auto = no in g.get("autofolded", [])
-    mine = view["hole"][HERO]
-    head = f"Hand {no}: "
-    if folded:
-        head += f"auto-folded {cards_text(mine)}. " if auto and mine else "you folded. "
-    return head + " ".join(awards(g, view))
-
-
-ACTION_WORDS = {"fold": "folded", "check": "checked", "call": "called", "bet": "bet", "raise": "raised to"}
-
-
-def seat_rows(g, view) -> list[dict]:
-    """One row per seat, as text, for the table screen."""
-    last = {}
-    for e in view["log"]:
-        if e["type"] == "blind":
-            last[e["seat"]] = f"posted {chips(e['amount'])}"
-        elif e["type"] == "action":
-            w = ACTION_WORDS[e["action"]]
-            amt = e.get("to") if e["action"] in ("bet", "raise") else e["amount"]
-            last[e["seat"]] = w if e["action"] in ("fold", "check") else f"{w} {chips(amt)}"
-            if e.get("all_in"):
-                last[e["seat"]] += ", all in"
-        elif e["type"] == "board":
-            last = {s: v for s, v in last.items() if v == "folded" or v.endswith("all in")}
-    won, shown = {}, {}
-    if view["finished"]:
-        for e in view["log"]:
-            if e["type"] == "award":
-                for s, a in zip(e["seats"], e["amounts"], strict=True):
-                    won[s] = won.get(s, 0) + a
-            elif e["type"] == "show":
-                shown[s := e["seat"]] = e["category"]
-    rows = []
-    for s in range(view["n"]):
-        out = not view["in_hand"][s]
-        if out:
-            act = "out"
-        elif s in won:
-            act = f"won {chips(won[s])}"
-        elif s in shown:
-            act = shown[s]
-        elif view["to_act"] == s:
-            act = "to act"
-        else:
-            act = last.get(s, "")
-        hole = view["hole"][s]
-        rows.append({
-            "seat": s, "name": name(g, s), "stack": view["stacks"][s], "button": s == view["button"],
-            "act": act, "to_act": view["to_act"] == s, "out": out, "folded": view["folded"][s],
-            "shown": cards_text(hole) if hole and s != HERO else "",
-        })
-    return rows
-
-
 def raise_options(view) -> list[dict]:
-    """Preset raises for the upper button row, left to right: all in (furthest from the thumb), pot, 1/2 pot, min."""
-    lg = view["legal"]
-    if not lg or lg["min_raise_to"] is None:
-        return []
-    lo, hi = lg["min_raise_to"], lg["max_raise_to"]
-    cur, owe = view["cur"], lg["call_amount"]
-    base = view["pot_total"] + owe
-    word = "Bet" if cur == 0 else "Raise"
-    picks = [("Min", lo), ("1/2 pot", cur + base // 2), ("Pot", cur + base)]
-    opts, seen = [], {hi}
-    for label, to in picks:
-        if lo <= to < hi and to not in seen:
-            seen.add(to)
-            opts.append({"label": label, "to": to, "word": word})
-    opts.append({"label": "All in", "to": hi, "word": word})
-    return list(reversed(opts))
-
-
-def history_lines(g, view) -> list[str]:
-    """The whole hand as short text lines."""
-    out = []
-    for e in view["log"]:
-        t = e["type"]
-        if t == "start":
-            out.append(f"Blinds {chips(e['sb'])}/{chips(e['bb'])}. Button: {name(g, e['button'])}.")
-        elif t == "blind":
-            out.append(f"{name(g, e['seat'])} {'post' if e['seat'] == HERO else 'posts'} "
-                       f"{'small' if e['blind'] == 'sb' else 'big'} blind {chips(e['amount'])}"
-                       f"{', all in' if e['all_in'] else ''}.")
-        elif t == "deal" and e["seat"] == HERO and e["cards"]:
-            out.append(f"You get {cards_text(e['cards'])}.")
-        elif t == "action":
-            w = ACTION_WORDS[e["action"]]
-            amt = e.get("to") if e["action"] in ("bet", "raise") else e["amount"]
-            txt = w if e["action"] in ("fold", "check") else f"{w} {chips(amt)}"
-            out.append(f"{name(g, e['seat'])} {txt}{', all in' if e['all_in'] else ''}.")
-        elif t == "uncalled":
-            out.append(f"{chips(e['amount'])} uncalled, back to {name(g, e['seat'])}.")
-        elif t == "board":
-            out.append(f"{e['street'].capitalize()}: {cards_text(e['board'])}")
-        elif t == "show":
-            who = name(g, e["seat"])
-            out.append(f"{who} {'show' if e['seat'] == HERO else 'shows'} {cards_text(e['cards'])}: {e['hand']}.")
-    out.extend(awards(g, view))
-    return out
+    """The preset raises as the table draws them (sizes: betsizes.raise_options)."""
+    return tv.raise_buttons(view)
 
 
 # --- requests ------------------------------------------------------------------------------------------------------
@@ -334,48 +214,39 @@ def _store(request):
     return request.app.state.store
 
 
-def _autofold_pct(store, account_id) -> int:
-    p = store.load_game(account_id, PREFS_KIND) or {}
-    v = p.get("autofold", 0)
-    return v if v in AUTOFOLD_STEPS else 0
+def _load(store, account_id, kind=KIND):
+    """The saved game, migrated. A game that needed migrating is saved straight back, so its (new) id is stable."""
+    g = store.load_game(account_id, kind)
+    if g is None:
+        return None
+    if g.get("v") != VERSION:
+        migrate(g)
+        store.save_game(account_id, kind, g)
+    return g
 
 
 def _home_redirect(path="/play"):
-    return RedirectResponse(path, status_code=303)
+    return tv.redirect(path)
 
 
-def _int(v, default=None):
-    try:
-        return int(v)
-    except (TypeError, ValueError):
-        return default
-
-
-def _rng():
-    return random.Random(secrets.randbits(64))
-
-
-async def play(request):
+def play(request):
     acct = require_account(request)
     store = _store(request)
-    g = store.load_game(acct.id, KIND)
+    g = _load(store, acct.id)
+    autofold = tv.autofold_pct(store, acct.id)
     if not g:
-        return render(request, "sng_new.html", account=acct, formats=FORMATS, autofold=_autofold_pct(store, acct.id))
+        return render(request, "sng_new.html", account=acct, formats=FORMATS, autofold=autofold)
     h = engine.Hand.from_dict(g["hand"])
-    view = engine.public_view(h, HERO)
-    return render(request, "table.html", account=acct, g=g, view=view, rows=seat_rows(g, view),
-                  raises=raise_options(view), board=cards_text(view["board"]),
-                  mine=cards_text(view["hole"][HERO] or []), results=awards(g, view) if h.finished else [],
-                  notes=g["notes"], more_notes=max(g.get("skipped", 0) - len(g["notes"]), 0),
-                  blinds=(view["sb"], view["bb"]), autofold=_autofold_pct(store, acct.id))
+    return render(request, "table.html", account=acct, base="/play", cash=None, autofold=autofold,
+                  **tv.table_context(g, h))
 
 
-async def buyin(request):
+def buyin(request):
     acct = require_account(request)
     store = _store(request)
     if store.load_game(acct.id, KIND):
         return _home_redirect()
-    n = _int(request.query_params.get("seats"), 6)
+    n = tv.to_int(request.query_params.get("seats"), 6)
     if n not in FORMATS:
         n = 6
     bank = store.bankroll(acct.id)
@@ -384,11 +255,11 @@ async def buyin(request):
                   need={t: int(t / MAX_SHARE) for t in TIERS})
 
 
-async def start(request):
+@tv.posted
+def start(request, form):
     acct = require_account(request)
     store = _store(request)
-    form = await request.form()
-    n, tier = _int(form.get("seats")), _int(form.get("buyin"))
+    n, tier = tv.to_int(form.get("seats")), tv.to_int(form.get("buyin"))
     if n not in FORMATS or tier not in TIERS:
         return _home_redirect()
     with store.transaction():
@@ -402,7 +273,7 @@ async def start(request):
         except InsufficientChips:
             return _home_redirect(f"/play/buyin?seats={n}")
         h = deal(g)
-        h, over = advance(g, h, _rng(), _autofold_pct(store, acct.id))
+        h, over = advance(g, h, tv.rng(), tv.autofold_pct(store, acct.id))
         return _save(store, acct.id, g, h, over)
 
 
@@ -412,95 +283,81 @@ def _save(store, account_id, g, h, over):
     if not over:
         store.save_game(account_id, KIND, g)
         return _home_redirect()
-    place = place_of(g)
-    pay = prizes(g["n"], g["buyin"])
-    prize = pay[place - 1] if place <= len(pay) else 0
+    place, tied = finish_place(g)
+    prize = prize_for(g, place, tied)
     if prize:
         store.add_chips(account_id, prize, "sng_prize", ref=g["id"])
-    g.update(place=place, prize=prize, phase="over")
+    g.update(place=place, tied=tied, prize=prize, phase="over")
     store.save_game(account_id, DONE_KIND, g)
     store.delete_game(account_id, KIND)
     return _home_redirect("/play/over")
 
 
-def _stale(g, h, form) -> bool:
-    return _int(form.get("hand")) != g["hand_no"] or _int(form.get("seq")) != h.seq
-
-
-async def act(request):
+@tv.posted
+def act(request, form):
     acct = require_account(request)
     store = _store(request)
-    form = await request.form()
     a = str(form.get("a", ""))
     with store.transaction():
-        g = store.load_game(acct.id, KIND)
+        g = _load(store, acct.id)
         if not g:
             return _home_redirect()
         h = engine.Hand.from_dict(g["hand"])
-        if g["phase"] != "act" or _stale(g, h, form) or h.finished or h.to_act != HERO:
+        if g["phase"] != "act" or tv.stale(g, h, form) or h.finished or h.to_act != HERO:
             return _home_redirect()
-        lg = engine.legal(h)
-        try:
-            if a in ("fold", "check", "call"):
-                engine.act(h, HERO, a)
-            elif a.startswith("r") and lg.min_raise_to is not None:
-                to = _int(a[1:])
-                engine.act(h, HERO, "raise", to)
-            else:
-                return _home_redirect()
-        except engine.IllegalAction:
+        if not apply_action(h, a):
             return _home_redirect()
         g["notes"], g["autofolded"], g["skipped"] = [], [], 0
-        h, over = advance(g, h, _rng(), _autofold_pct(store, acct.id))
+        h, over = advance(g, h, tv.rng(), tv.autofold_pct(store, acct.id))
         return _save(store, acct.id, g, h, over)
 
 
-async def next_hand(request):
+def apply_action(h, a: str) -> bool:
+    """Apply the hero's button `a` ("fold", "check", "call" or "r<to>"). False (and nothing changed) if illegal."""
+    try:
+        if a in ("fold", "check", "call"):
+            engine.act(h, HERO, a)
+        elif a.startswith("r") and engine.legal(h).min_raise_to is not None and tv.to_int(a[1:]) is not None:
+            engine.act(h, HERO, "raise", tv.to_int(a[1:]))
+        else:
+            return False
+    except engine.IllegalAction:
+        return False
+    return True
+
+
+@tv.posted
+def next_hand(request, form):
     acct = require_account(request)
     store = _store(request)
-    form = await request.form()
     with store.transaction():
-        g = store.load_game(acct.id, KIND)
+        g = _load(store, acct.id)
         if not g:
             return _home_redirect()
         h = engine.Hand.from_dict(g["hand"])
-        if g["phase"] != "result" or _stale(g, h, form):
+        if g["phase"] != "result" or tv.stale(g, h, form):
             return _home_redirect()
         g["notes"], g["autofolded"], g["skipped"] = [], [], 0
         h = deal(g)
-        h, over = advance(g, h, _rng(), _autofold_pct(store, acct.id))
+        h, over = advance(g, h, tv.rng(), tv.autofold_pct(store, acct.id))
         return _save(store, acct.id, g, h, over)
 
 
-LINES_PER_PAGE = (15, 13, 12, 11)  # by text size (prefs.size)
-
-
-async def last_hand(request):
+def last_hand(request):
     acct = require_account(request)
     store = _store(request)
-    g = store.load_game(acct.id, KIND) or store.load_game(acct.id, DONE_KIND)
-    back = "/play/over" if g and g.get("phase") == "over" else "/play"
-    if not g or not g.get("last"):
-        return render(request, "message.html", account=acct, heading="Last hand",
-                      message="No hand has been played yet.", back=back)
-    last = g["last"]
-    h = engine.Hand.from_dict(last["hand"])
-    view = engine.public_view(h, HERO)
-    lines = history_lines(g, view)
-    per = LINES_PER_PAGE[prefs(request)["size"]]
-    pages = [lines[i:i + per] for i in range(0, len(lines), per)] + [None]  # the last page: the deck check
-    p = min(max(_int(request.query_params.get("p"), 1), 1), len(pages))
-    return render(request, "last_hand.html", account=acct, no=last["no"], lines=pages[p - 1], page=p,
-                  pages=len(pages), back=back, deck=deck_text(h.deck), salt=last["salt"],
-                  full_hash=deck_hash(h.deck, last["salt"]))
+    g = _load(store, acct.id) or _load(store, acct.id, DONE_KIND)
+    over_ = bool(g and g.get("phase") == "over")
+    return tv.last_hand_page(request, acct, g, "/play", "/play/over" if over_ else "/play",
+                             "Results" if over_ else "Table")
 
 
-async def over(request):
+def over(request):
     acct = require_account(request)
     store = _store(request)
     if store.load_game(acct.id, KIND):
         return _home_redirect()
-    g = store.load_game(acct.id, DONE_KIND)
+    g = _load(store, acct.id, DONE_KIND)
     if not g:
         return _home_redirect()
     h = engine.Hand.from_dict(g["hand"])
@@ -508,16 +365,17 @@ async def over(request):
     return render(request, "sng_over.html", account=acct, g=g, results=awards(g, view), hands=g["hand_no"])
 
 
-async def autofold(request):
+@tv.posted
+def autofold_set(request, form):
     acct = require_account(request)
-    store = _store(request)
-    if request.method == "POST":
-        form = await request.form()
-        pct = _int(form.get("pct"))
-        if pct in AUTOFOLD_STEPS:
-            store.save_game(acct.id, PREFS_KIND, {"autofold": pct})
-        return _home_redirect("/play/autofold")
-    return render(request, "autofold.html", account=acct, steps=AUTOFOLD_STEPS, pct=_autofold_pct(store, acct.id))
+    tv.set_autofold(_store(request), acct.id, tv.to_int(form.get("pct")))
+    return _home_redirect("/play/autofold")
+
+
+def autofold(request):
+    acct = require_account(request)
+    return render(request, "autofold.html", account=acct, steps=AUTOFOLD_STEPS,
+                  pct=tv.autofold_pct(_store(request), acct.id))
 
 
 routes = [
@@ -528,5 +386,6 @@ routes = [
     Route("/play/next", next_hand, methods=["POST"]),
     Route("/play/last", last_hand),
     Route("/play/over", over),
-    Route("/play/autofold", autofold, methods=["GET", "POST"]),
+    Route("/play/autofold", autofold, methods=["GET"]),
+    Route("/play/autofold", autofold_set, methods=["POST"]),
 ]

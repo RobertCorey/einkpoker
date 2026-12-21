@@ -158,7 +158,7 @@ def test_stale_and_replayed_forms_do_nothing(client):
     tap(client, t)  # the real tap
     g = saved(client)
     for data in [dict(old[1], a="call"), dict(old[1], a="fold"), dict(old[1], hand="999", a="call"),
-                 dict(old[1], seq="x", a="call")]:
+                 dict(old[1], seq="x", a="call"), {k: v for k, v in old[1].items() if k != "game"}]:
         client.post("/play/act", data=data)
         client.post("/play/next", data=data)
         assert saved(client) == g
@@ -168,7 +168,7 @@ def test_illegal_actions_do_nothing(client):
     start(client)
     g = saved(client)
     h = engine.Hand.from_dict(g["hand"])
-    base = {"csrf": csrf(client), "hand": g["hand_no"], "seq": h.seq}
+    base = {"csrf": csrf(client), "game": g["id"], "hand": g["hand_no"], "seq": h.seq}
     for a in ["r1", "r999999", "rx", "allin", "", "raise"]:
         client.post("/play/act", data=dict(base, a=a))
         assert saved(client) == g
@@ -282,6 +282,91 @@ def test_place_counts_players_busted_in_the_same_hand():
     g = {"stacks": [0, 0, 500, 0, 0, 1000], "busted": [[3, 4, 900], [0, 9, 300], [1, 9, 200], [4, 9, 800]]}
     assert game.place_of(g) == 4  # two still alive, and seat 4 started the hand with more
     assert game.place_of({"stacks": [100, 0], "busted": [[1, 3, 50]]}) == 1
+
+
+def _busted_with(start_stacks, hero_start, alive=1):
+    """Six seats; `alive` still have chips; you and seats 1.. bust on hand 9 with the given start stacks."""
+    stacks = [0] * 6
+    for s in range(5, 5 - alive, -1):
+        stacks[s] = 1000
+    busted = [[0, 9, hero_start]] + [[i + 1, 9, x] for i, x in enumerate(start_stacks)]
+    return {"n": 6, "buyin": 100, "stacks": stacks, "busted": busted}
+
+
+def test_same_hand_busts_place_by_starting_stack():
+    """Review fix: you used to get the better place outright on a tie. Bigger start stack places better; exact ties
+    share the prizes of the places involved, rounded down (the house keeps the odd chip)."""
+    g = _busted_with([500], hero_start=300)  # seat 1 started bigger: it's 2nd, you're 3rd
+    assert game.finish_place(g) == (3, 0)
+    g = _busted_with([200], hero_start=300)  # you started bigger: 2nd, paid
+    assert game.finish_place(g) == (2, 0) and game.prize_for(g, 2, 0) == 210
+    g = _busted_with([300], hero_start=300)  # a tie for 2nd and 3rd: 210 + 0 split two ways
+    assert game.finish_place(g) == (2, 1) and game.prize_for(g, 2, 1) == 105
+    g = _busted_with([300, 300], hero_start=300)  # three-way tie for 2nd to 4th: 210 // 3
+    assert game.finish_place(g) == (2, 2) and game.prize_for(g, 2, 2) == 70
+    g = {"n": 6, "buyin": 100, "stacks": [0] * 6, "busted": [[0, 9, 400], [1, 9, 400]]}  # heads-up end, a tie
+    assert game.finish_place(g) == (1, 1) and game.prize_for(g, 1, 1) == (390 + 210) // 2
+    g = {"n": 6, "buyin": 33, "stacks": [0] * 6, "busted": [[0, 9, 400], [1, 9, 400]]}
+    pay = game.prizes(6, 33)
+    assert game.prize_for(g, 1, 1) == (pay[0] + pay[1]) // 2 and 2 * game.prize_for(g, 1, 1) <= sum(pay)
+
+
+def test_a_tie_shows_on_the_results_page(client):
+    start(client, 6, 100)
+    g = saved(client)
+    g.update(place=2, tied=1, prize=105, phase="over")
+    store_of(client).save_game(aid(client), game.DONE_KIND, g)
+    store_of(client).delete_game(aid(client), game.KIND)
+    t = client.get("/play/over").text
+    assert "You tied for 2nd of 6" in t and "105" in t
+
+
+def test_a_form_from_an_earlier_game_does_nothing_in_the_next(client):
+    """Review fix: hand and action numbers restart at every game, so the game id must be in every form."""
+    start(client)
+    t = client.get("/play").text
+    old = form_of(t)
+    assert old[1]["game"] == saved(client)["id"]
+    g = saved(client)
+    g["id"] = "0123456789abcdef"  # the next game, at the same hand and action numbers
+    store_of(client).save_game(aid(client), game.KIND, g)
+    for a in ("fold", "call", old[2][-1][1]):
+        client.post(old[0], data=dict(old[1], a=a))
+        assert saved(client) == g, "a form from the earlier game acted in this one"
+    t = client.get("/play").text
+    assert 'name="game" value="0123456789abcdef"' in t
+    tap(client, t)
+    assert saved(client) != g  # the current page's form still works
+
+
+def test_old_shape_game_is_migrated(client):
+    """Review fix: VERSION is read. A save from before ids, skip counts, autofold lists and bust records loads,
+    plays and gets a stable id."""
+    start(client)
+    g = saved(client)
+    for k in ("v", "id", "skipped", "autofolded", "busted", "notes", "memory", "hash", "last"):
+        g.pop(k, None)
+    store_of(client).save_game(aid(client), game.KIND, g)
+    t = client.get("/play").text
+    assert "data-hand" in t
+    m = saved(client)
+    assert m["v"] == game.VERSION and m["id"] and m["busted"] == [] and m["skipped"] == 0 and m["notes"] == []
+    assert client.get("/play").text.count(f'value="{m["id"]}"') >= 1 and saved(client)["id"] == m["id"]
+    tap(client, t)
+    assert saved(client) is None or saved(client)["hand"] != m["hand"] or saved(client)["phase"] != m["phase"]
+    assert game.migrate({})["v"] == game.VERSION  # even an empty dict gets every key
+
+
+def test_handlers_do_not_block_the_event_loop():
+    """Review fix: sqlite and the bots' Monte Carlo run in the thread pool, not on the event loop."""
+    import inspect
+
+    from einkpoker.web import cash
+    for mod in (game, cash):
+        for r in mod.routes:
+            fn = r.endpoint
+            if inspect.iscoroutinefunction(fn):  # an async handler may only read the form and hand off
+                assert "run_in_threadpool" in inspect.getsource(fn), f"{mod.__name__} {r.path} blocks the loop"
 
 
 @pytest.mark.parametrize("which", sorted(states.STATES))
