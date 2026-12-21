@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Route
 
+from einkpoker.web import career
 from einkpoker.web.accounts import client_ip, current_account, require_account
 from einkpoker.web.render import NIGHT_COOKIE, PREF_MAX_AGE, SIZE_COOKIE, SIZES, render
 from einkpoker.web.security import ip_bucket, is_secure
@@ -17,15 +18,26 @@ from einkpoker.web.security import ip_bucket, is_secure
 # Guest accounts are created only by home, the game routes, and the two pages that need a device: profile (shows
 # the account) and settings (its form needs the device's CSRF token). About, rules, 404s, robots.txt and the
 # beacon never create one: render() looks the visitor up without creating.
-async def home(request):
-    return render(request, "home.html", account=current_account(request))
+def home(request):
+    acct = current_account(request)
+    return render(request, "home.html", account=acct,
+                  career=career.summary(request.app.state.store, acct.id) if acct else None)
 
 
-async def profile(request):
+PROFILE_PAGES = ("Overview", "Cash", "Sit and go", "Trophies")
+
+
+def profile(request):
     acct = require_account(request)
     store = request.app.state.store
     since = datetime.fromtimestamp(acct.created_at, timezone.utc).strftime("%-d %b %Y")
-    return render(request, "profile.html", account=acct, net_won=store.net_won(acct.id), since=since)
+    try:
+        p = int(request.query_params.get("p", "1"))
+    except ValueError:
+        p = 1
+    p = min(max(p, 1), len(PROFILE_PAGES))
+    return render(request, "profile.html", account=acct, since=since, page=p, pages=PROFILE_PAGES,
+                  signed=career.signed, **career.profile(store, acct.id))
 
 
 async def settings(request):

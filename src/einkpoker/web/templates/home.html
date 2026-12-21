@@ -2,12 +2,14 @@
 {% block main %}
 {% if account %}
 <p class="who">{{ account.name }}</p>
+{% if career %}<p class="small lv" data-level="{{ career.lv.level }}">{{ career.lv.line }} · {{ career.lv.next_line }}</p>{% endif %}
 <p class="big" data-bankroll="{{ bankroll }}">{{ chips(bankroll) }} chips</p>
 {% endif %}
-<p>Texas hold'em against bots, one tap at a time.</p>
-<p class="small">Play money only: chips are free and worth nothing. <a href="/about">About</a></p>
+<p class="zh">Texas hold'em against bots, one tap at a time.</p>
+<p class="small">Play money only: chips are free and worth nothing. All other players are bots. <a href="/about">About</a></p>
 {% endblock %}
 {% block bar %}
 <div class="rt"><a class="btn" href="/profile">Profile</a><a class="btn" href="/settings">Settings</a><a class="btn" href="/about">About</a></div>
+{% if career %}{% include "_offers.html" %}{% endif %}
 <div class="rt"><a class="btn" href="/cash">Cash tables</a><a class="btn pri wide" href="/play">Play</a></div>
 {% endblock %}

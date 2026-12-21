@@ -386,9 +386,24 @@ def test_busted_offers_a_rebuy_that_deals_on(client):
     assert_balanced(client)
 
 
-def test_busted_with_no_bankroll_can_only_leave(client):
+def test_busted_and_broke_claims_a_refill_then_rebuys(client):
     _busted(client)
     store_of(client).add_chips(aid(client), -bankroll(client), "sng_buyin")
+    t = client.get("/cash").text
+    assert "Rebuy" not in t and re.search(r'class="btn pri wide two" type="submit" form="rf">Claim refill', t)
+    assert pri_count(t) == 1 and 'form="lv">Leave table' in t
+    tap(client, t)
+    assert bankroll(client) == 2500
+    t = client.get("/cash").text
+    assert re.search(r'form="tu">Rebuy 400<', t) and "Claim refill" not in t
+
+
+def test_busted_with_no_bankroll_and_refill_used_can_only_leave(client):
+    from einkpoker.web import career
+    _busted(client)
+    s = store_of(client)
+    s.add_chips(aid(client), -bankroll(client), "sng_buyin")
+    s.update_career(aid(client), refill_day=career.utc_day(s.now()))
     t = client.get("/cash").text
     assert "Rebuy" not in t and re.search(r'class="btn pri wide leave" type="submit" form="lv">Leave table', t)
     tap(client, t)
