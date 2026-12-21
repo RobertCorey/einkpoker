@@ -86,7 +86,51 @@ def four_raises_turn() -> dict:
     return _done(g, h, "act")
 
 
+def hero_deck(mine: str, board: str, n: int = 6) -> list[int]:
+    """A deck that deals you (seat 0, on the button) `mine` and then `board`; the bots get whatever is left."""
+    want = parse_many(mine) + parse_many(board)
+    rest = iter(c for c in range(52) if c not in want)
+    first = [next(rest) for _ in range(n - 1)] + [want[0]] + [next(rest) for _ in range(n - 1)] + [want[1]]
+    return first + want[2:] + list(rest)
+
+
+def river_fold() -> dict:
+    """No showdown: you called under the gun's open on the button, checked to the river and folded to a bet. The
+    hand's result stays on screen (rob, 2026-12-21), with notes about earlier skipped hands."""
+    g, h = _game(6, [12345] * 6, 0, hero_deck("Jh Td", "9c 4d 2s Kh 3c"))
+    for k, to in [("raise", 500), ("fold", None), ("fold", None), ("call", None), ("fold", None),
+                  ("fold", None)] + [("check", None)] * 4 + [("raise", 1100), ("fold", None)]:
+        engine.act(h, h.to_act, k, to)
+    assert h.finished
+    g["notes"], g["skipped"] = NOTES[-2:], 7
+    return _done(g, h, "result")
+
+
+def flop_words() -> dict:
+    """Your turn on the flop with a made hand: its words beside your cards."""
+    g, h = _game(6, [12345] * 6, 0, hero_deck("Ah Kd", "As 9c 4d 2s Kh"))
+    for k, to in [("raise", 500), ("fold", None), ("fold", None), ("call", None), ("fold", None),
+                  ("fold", None), ("raise", 700)]:
+        engine.act(h, h.to_act, k, to)
+    assert h.to_act == 0 and h.street == "flop"
+    return _done(g, h, "act")
+
+
+def river_words() -> dict:
+    """The longest hand words there are ("two pair, queens and sevens, three kicker") next to a six-figure pot."""
+    g, h = _game(6, [123456] * 6, 0, hero_deck("Qh 7d", "Qs 7c 3h 3d 2s"))
+    for k, to in [("raise", 20000), ("call", None), ("call", None), ("call", None), ("call", None),
+                  ("call", None)] + [("check", None)] * 10 + [("check", None), ("raise", 30000)]:
+        engine.act(h, h.to_act, k, to)
+    while h.to_act != 0:
+        engine.act(h, h.to_act, "call")
+    assert h.street == "river"
+    g["notes"], g["skipped"] = NOTES[-2:], 7
+    return _done(g, h, "act")
+
+
 STATES = {"your-turn": your_turn_flop, "bot-all-in": bot_all_in_facing_you, "four-raises": four_raises_turn,
+          "flop-words": flop_words, "river-words": river_words, "river-fold": river_fold,
           "showdown": showdown_side_pots}  # showdown last: the fit test reads its hand history next
 
 

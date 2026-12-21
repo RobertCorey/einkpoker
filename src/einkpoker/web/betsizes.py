@@ -4,8 +4,10 @@
 (`engine.public_view`), the legal actions (the view's `legal` dict) and the big blind, and returns
 `(label, raise_to)` pairs left to right, as they appear on screen. The rules are docs/research/bet-sizing.md,
 section 4: standard no-limit sizes for the situation (opens in big blinds, 3-bets and 4-bets as multiples of the
-raise faced, postflop bets as a share of the pot), with All in always first (furthest from the thumb) and the
-likeliest size last (nearest the thumb).
+raise faced, postflop bets as a share of the pot). The row is always in size order, the same on every street: All
+in first (furthest from the thumb), then the presets from biggest to smallest, so the smallest is nearest the thumb
+(rob, 2026-12-21: "bets should always be in order"). Which presets survive the drop and de-duplicate rules still
+goes by the spec's priority (the likeliest size wins a tie).
 
 `raise_to` is a street total. All in is `max_raise_to`; every other option is in `[min_raise_to, max_raise_to)`,
 below the effective stack (the most any opponent can match), and no two are within a hair of each other. A preset
@@ -62,7 +64,7 @@ def rpost(x: float, bb: int) -> int:
 
 # --- the situations --------------------------------------------------------------------------------------------------
 def _preflop(view, me, bb, effbb):
-    """(presets nearest the thumb first, commit rule applies?) for a preflop decision."""
+    """(presets in priority order, likeliest first; commit rule applies?) for a preflop decision."""
     acts = _street_actions(view)
     raises = [e for e in acts if e["action"] in ("bet", "raise")]
     cur, pot_after_call = view["cur"], view["pot_total"] + view["cur"] - view["bet"][me]
@@ -119,7 +121,7 @@ def _postflop(view, me, bb):
 
 # --- the row ---------------------------------------------------------------------------------------------------------
 def raise_options(view: dict, legal: dict | None, bb: int) -> list[tuple[str, int]]:
-    """The raise buttons, left to right: All in, then the presets with the default last (nearest the thumb)."""
+    """The raise buttons, left to right: All in, then the presets biggest to smallest (smallest nearest the thumb)."""
     if not legal or legal.get("min_raise_to") is None:
         return []
     lo, hi = legal["min_raise_to"], legal["max_raise_to"]
@@ -134,9 +136,9 @@ def raise_options(view: dict, legal: dict | None, bb: int) -> list[tuple[str, in
         picks, commit = _postflop(view, me, bb), True
     cur, mine = view["cur"], view["bet"][me]
     # Near-duplicates: under half a big blind apart preflop (the open row is 2bb, 2.5bb, 3bb on purpose), within
-    # 10% postflop. The one nearer the thumb stays.
+    # 10% postflop. The likelier one stays.
     near = (lambda a, b: abs(a - b) < bb / 2) if preflop else (lambda a, b: abs(a - b) <= 0.1 * max(a, b))
-    kept: list[tuple[str, int]] = []  # nearest the thumb first
+    kept: list[tuple[str, int]] = []  # priority order, likeliest first
     for label, to in picks:
         to = int(to)
         if to < lo:
@@ -150,7 +152,7 @@ def raise_options(view: dict, legal: dict | None, bb: int) -> list[tuple[str, in
         if any(near(to, k) for _, k in kept):
             continue
         kept.append((label, to))
-    return [(ALL_IN, hi)] + list(reversed(kept))
+    return [(ALL_IN, hi)] + sorted(kept, key=lambda o: -o[1])
 
 
 def amount_text(view: dict, label: str, to: int) -> str:

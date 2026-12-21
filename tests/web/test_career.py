@@ -111,7 +111,7 @@ def test_cash_play_books_hands_xp_and_the_session(client, seed):
 
 def test_auto_folded_hands_earn_no_xp(client):
     client.get("/play/autofold")
-    client.post("/play/autofold", data={"csrf": tg.csrf(client), "pct": "70"})
+    client.post("/play/autofold", data={"csrf": tg.csrf(client), "style": "nit"})
     tc.sit(client, bb=2)
     t = client.get("/cash").text
     for _ in range(15):

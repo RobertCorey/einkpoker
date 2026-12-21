@@ -2,7 +2,7 @@
 html, body { background: #000; color: #fff; }
 a, .brand { color: #fff; }
 .btn { background: #000; color: #fff; border-color: #fff; }
-.pri { background: #fff; color: #000; }
+.pri, .btn.on { background: #fff; color: #000; }
 .chip span { border-color: #fff; }
 .chip input:checked + span { background: #fff; color: #000; }
 .fbform textarea { background: #000; color: #fff; border-color: #fff; }

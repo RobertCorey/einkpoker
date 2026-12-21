@@ -8,7 +8,7 @@
 <tr><th>3 seats</th><td>winner takes all</td></tr>
 <tr><th>2 seats</th><td>heads-up</td></tr>
 </table>
-<p class="small">All other players are bots. Auto-fold: {{ (autofold ~ "% of hands") if autofold else "off" }}. <a href="/play/autofold">Change</a></p>
+<p class="small">All other players are bots. Auto-fold: {{ autofold }}. <a href="/play/autofold?back=/play">Change</a></p>
 {% endblock %}
 {% block bar %}
 <div class="rt"><a class="btn" href="/play/buyin?seats=2">2 seats</a><a class="btn" href="/play/buyin?seats=3">3 seats</a></div>

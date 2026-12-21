@@ -7,7 +7,7 @@ from einkpoker.store import Store
 from einkpoker.web import cash
 from einkpoker.web.accounts import longest_name
 from einkpoker.web.security import COOKIE, hash_token, new_token
-from test_table_fit import check, check_raise_row
+from test_table_fit import check, check_lines, check_raise_row
 
 pytestmark = pytest.mark.browser
 TALLEST = {}
@@ -50,6 +50,7 @@ def test_cash_screens_fit(server, rich, k, size, night, zoom):
     tag = f"{size}-n{night}-z{zoom}"
     store.delete_game(aid, cash.KIND)
     for path, name in [("/cash", "lobby"), ("/cash?seats=2", "lobby-hu"), ("/cash/options", "options"),
+                       ("/play/autofold?back=/cash", "autofold"),
                        ("/cash/last", "last-none")]:
         k.goto(server.url + path)
         check(k, f"{tag} {name}")
@@ -61,6 +62,7 @@ def test_cash_screens_fit(server, rich, k, size, night, zoom):
         cash_states.install(store, aid, build())
         k.goto(server.url + "/cash")
         nat = check(k, f"{tag} {which}")
+        check_lines(k, f"{tag} {which}")
         assert k.page.locator(".leave").count() >= 1
         if which == "cash-short":
             assert k.page.locator("button", has_text="Top up").count() == 1

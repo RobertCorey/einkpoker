@@ -11,7 +11,7 @@
 {% if last %}
 <p class="small zh">Last session, {{ last.stake }}: {{ last.line }}. You left with {{ chips(last.out) }}.</p>
 {% endif %}
-<p class="small">All other players are bots. Auto-fold {{ (autofold ~ "%") if autofold else "off" }}, auto top-up {{ "on" if autotopup else "off" }}. <a href="/cash/options">Change</a></p>
+<p class="small">All other players are bots. Auto-fold: {{ autofold }}, auto top-up {{ "on" if autotopup else "off" }}. <a href="/cash/options">Change</a></p>
 {% endblock %}
 {% block bar %}
 {% if default %}

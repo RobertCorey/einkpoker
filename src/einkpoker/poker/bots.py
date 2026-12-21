@@ -261,20 +261,41 @@ def _check_or_fold(lg):
 MODES = ("sng", "cash")
 
 
-def decide(h, seat, style, rng, memory=None, mode="sng"):
-    """The bot's action for `seat` (which must be h.to_act): ('fold'|'check'|'call'|'raise', to or None).
-    `mode`: "sng" or "cash" (no ICM premium)."""
+def params(style, mode="sng"):
+    """The parameter dict for `style` (a name in STYLES, or a dict) in `mode`: "sng" or "cash" (no ICM premium)."""
     P = STYLES[style] if isinstance(style, str) else style
     if mode not in MODES:
         raise ValueError(f"unknown mode {mode!r}")
     if mode == "cash":
         P = dict(P, allin=0.0)  # the ICM premium scales with allin
+    return P
+
+
+def decide(h, seat, style, rng, memory=None, mode="sng"):
+    """The bot's action for `seat` (which must be h.to_act): ('fold'|'check'|'call'|'raise', to or None).
+    `mode`: "sng" or "cash" (no ICM premium)."""
+    P = params(style, mode)
     lg = legal(h)
     if h.to_act != seat or h.finished:
         raise ValueError("not this seat's turn")
     if h.street == "preflop":
         return _preflop(h, seat, P, rng, memory, lg)
     return _postflop(h, seat, P, rng, memory, lg)
+
+
+def preflop_folds(h, seat, style, rng, memory=None, mode="sng"):
+    """True when `style` would fold `seat`'s hand right here, before the flop: the same preflop code as decide()
+    (position and players left to act, opens, raises and limpers before us, stack depth, the table's size), minus
+    the random 3-bet bluffs, so a hand is folded only when the style's ranges say so. Never True after the flop, when
+    it isn't `seat`'s turn, or when checking is free. The web table's auto-fold uses this for the player's chosen
+    style. `rng` only feeds the Monte Carlo equity of all-in-sized decisions."""
+    if h.finished or h.street != "preflop" or h.to_act != seat:
+        return False
+    lg = legal(h)
+    if lg.can_check:
+        return False
+    P = dict(params(style, mode), bluff3=0.0)
+    return _preflop(h, seat, P, rng, memory, lg)[0] == "fold"
 
 
 def _effective(h, seat):
