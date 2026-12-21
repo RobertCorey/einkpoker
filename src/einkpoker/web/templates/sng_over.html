@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block title %}Sit and go over · Einkpoker{% endblock %}
+{% block main %}
+<div data-sng-over="{{ g.place }}">
+{% set ords = {1: "1st", 2: "2nd", 3: "3rd"} %}
+<h1>{{ "You won!" if g.place == 1 else "You finished " ~ ords.get(g.place, g.place ~ "th") ~ " of " ~ g.n }}</h1>
+<table class="kv">
+<tr><th>Prize</th><td>{{ chips(g.prize) if g.prize else "none" }}</td></tr>
+<tr><th>Buy-in</th><td>{{ chips(g.buyin) }}</td></tr>
+<tr><th>Hands played</th><td>{{ hands }}</td></tr>
+<tr><th>Bankroll</th><td>{{ chips(bankroll) }}</td></tr>
+</table>
+<p class="lbl">Last hand</p>
+{% for line in results %}
+<p>{{ line }}</p>
+{% endfor %}
+</div>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/play/last">Last hand</a><a class="btn" href="/play">Play again</a><a class="btn pri" href="/">Home</a></div>
+{% endblock %}

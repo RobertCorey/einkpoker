@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% block title %}Sit and go · Einkpoker{% endblock %}
+{% block main %}
+<h1>Sit and go</h1>
+<p>Everyone starts with 1,500 chips. The blinds go up every 10 hands. Play until one player has every chip.</p>
+<table class="kv">
+<tr><th>6 seats</th><td>top two paid</td></tr>
+<tr><th>3 seats</th><td>winner takes all</td></tr>
+<tr><th>2 seats</th><td>heads-up</td></tr>
+</table>
+<p class="small">The other seats are bots, always labelled "Bot". Auto-fold: {{ (autofold ~ "% of hands") if autofold else "off" }}. <a href="/play/autofold">Change</a></p>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/play/buyin?seats=2">2 seats</a><a class="btn" href="/play/buyin?seats=3">3 seats</a></div>
+<div class="rt"><a class="btn" href="/">Home</a><a class="btn pri wide" href="/play/buyin?seats=6">6 seats</a></div>
+{% endblock %}

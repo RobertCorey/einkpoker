@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Buy-in · Einkpoker{% endblock %}
+{% block main %}
+<h1>{{ seats }} seats: buy-in</h1>
+<p>Bankroll {{ chips(bankroll) }}. A buy-in can be at most a fifth of it.</p>
+<table class="kv">
+{% for t in tiers %}
+<tr><th>{{ chips(t) }}</th>{% if t in ok %}<td>wins {% for x in prizes[t] %}{{ chips(x) }}{{ " / " if not loop.last }}{% endfor %}</td>{% else %}<td class="no">needs {{ chips(need[t]) }}</td>{% endif %}</tr>
+{% endfor %}
+</table>
+{% if not default %}
+<p>You need at least {{ chips(need[tiers[0]]) }} chips to play.</p>
+{% endif %}
+{% endblock %}
+{% block bar %}
+{% if default %}
+<form method="post" action="/play/start">
+{{ csrf_field }}<input type="hidden" name="seats" value="{{ seats }}">
+{% set others = ok | reject("equalto", default) | list %}
+{% if others %}
+<div class="rt">{% for t in others %}<button class="btn" type="submit" name="buyin" value="{{ t }}">{{ chips(t) }}</button>{% endfor %}</div>
+{% endif %}
+<div class="rt"><a class="btn" href="/play">Back</a><button class="btn pri wide" type="submit" name="buyin" value="{{ default }}">Buy in {{ chips(default) }}</button></div>
+</form>
+{% else %}
+<div class="rt"><a class="btn" href="/play">Back</a><a class="btn pri" href="/">Home</a></div>
+{% endif %}
+{% endblock %}
