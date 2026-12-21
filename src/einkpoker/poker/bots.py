@@ -23,8 +23,8 @@ from .equity import Range, equity
 from .ranges import pct
 
 BOT_NAMES = (
-    "Bot · Mabel", "Bot · Otis", "Bot · Juniper", "Bot · Hugo", "Bot · Pearl", "Bot · Rufus", "Bot · Clover",
-    "Bot · Ike", "Bot · Winnie", "Bot · Basil", "Bot · Tilly", "Bot · Ned", "Bot · Marigold", "Bot · Gus",
+    "Mabel", "Otis", "Juniper", "Hugo", "Pearl", "Rufus", "Clover",
+    "Ike", "Winnie", "Basil", "Tilly", "Ned", "Marigold", "Gus",
 )
 
 _BASE = dict(

@@ -164,14 +164,14 @@ def test_sitting_debits_one_buyin_and_shows_the_table(client):
     assert [(r["delta"], r["reason"], r["ref"]) for r in rows] == [(-400, "cash_buyin", g["id"]),
                                                                    (2500, "start", None)]
     assert g["n"] == 6 and g["stacks"] == [400] * 6 or g["hand_no"] > 1
-    assert all(n.startswith("Bot · ") for n in g["names"][1:]) and len(set(g["names"][1:])) == 5
+    assert all(n in bots.BOT_NAMES for n in g["names"][1:]) and len(set(g["names"][1:])) == 5
     assert len(set(g["styles"][1:])) == 5 and set(g["styles"][1:]) <= set(bots.STYLES)
     t = client.get("/cash").text
     h = engine.Hand.from_dict(g["hand"])
     assert f'data-hand="{g["hand_no"]}" data-seq="{h.seq}"' in t
     assert attr(t, "data-buyin") == 400 and attr(t, "data-stack") == h.stacks[HERO]
     assert pri_count(t) == 1 and 'class="lnk leave"' in t
-    assert t.count('<td class="nm">') == 6 and t.count("Bot · ") >= 5
+    assert t.count('<td class="nm">') == 6 and "Bot · " not in t and sum(n in t for n in g["names"][1:]) == 5
     assert "/cash/sit" not in t  # seated: /cash is the table, not the lobby
 
 
@@ -276,7 +276,7 @@ def test_bots_leave_when_busted_short_or_done_and_new_ones_sit():
     changed = cash.bots_come_and_go(g, random.Random(1))
     assert changed == [1, 2, 5]  # busted, below 40bb (160), and done after 12 hands; 250bb is still fine
     for s in changed:
-        assert g["names"][s] not in old_names and g["names"][s].startswith("Bot · ")
+        assert g["names"][s] not in old_names and g["names"][s] in bots.BOT_NAMES
         assert g["styles"][s] != old_styles[s] and g["styles"][s] in bots.STYLES
         assert g["stacks"][s] == 400 and g["bot_hands"][s] == 0 and str(s) not in g["memory"]
     assert len(set(g["names"][1:])) == 5
@@ -304,12 +304,12 @@ def test_last_hand_shows_the_bots_as_they_were(client):
     sim.bot_turns(h, cash.style_map(g, h), random.Random(0), g["memory"])
     cash.book(g, h)
     was = list(g["names"])
-    g["names"][1] = "Bot · Somebody New"
+    g["names"][1] = "Somebody New"
     g["hand"] = h.to_dict()
     g["phase"] = "result"
     install(client, g)
     text = client.get("/cash/last").text
-    assert "Bot · Somebody New" not in text and (was[1] in text or "Blinds 2/4" in text)
+    assert "Somebody New" not in text and (was[1] in text or "Blinds 2/4" in text)
     assert 'href="/cash"' in text
 
 

@@ -1,4 +1,4 @@
-"""Cash tables against labelled bots: 6-max or heads-up, blinds 1/2 to 25/50, sit down and get up whenever you like.
+"""Cash tables against bots: 6-max or heads-up, blinds 1/2 to 25/50, sit down and get up whenever you like.
 
 Routes (all under /cash):
   GET  /cash           your table if you're seated, otherwise the lobby (stakes as buttons, ?seats=2 for heads-up)
@@ -16,7 +16,7 @@ every moment `bankroll + g["stacks"][HERO] == everything granted + g["net"]` (pl
 the house's, not the ledger's: each bot sits with 100 big blinds, and `g["house_net"]` keeps what the bots have won
 or lost at this table.
 
-Bots. Five (or one, heads-up), each labelled, with a style. A bot that busts or drops below 40 big blinds stands up
+Bots. Five (or one, heads-up), each with a style. A bot that busts or drops below 40 big blinds stands up
 after the hand, as does one that has run its stack above 250 big blinds or whose `leave_after` hands are up; a new
 bot with a new name and a different style takes the seat with 100 big blinds, and the bots' memory of that seat is
 wiped. Memory of the other seats is kept across

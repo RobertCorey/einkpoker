@@ -7,7 +7,7 @@ import pytest
 from starlette.testclient import TestClient
 
 import states
-from einkpoker.poker import engine
+from einkpoker.poker import bots, engine
 from einkpoker.poker.cards import fmt
 from einkpoker.web import game
 from einkpoker.web.app import create_app
@@ -99,7 +99,7 @@ def test_start_debits_the_buyin_once(client):
     assert [(r["delta"], r["reason"]) for r in rows] == [(-250, "sng_buyin"), (2500, "start")]
     g = saved(client)
     assert g["n"] == 6 and rows[0]["ref"] == g["id"]
-    assert all(game.name(g, s).startswith("Bot") for s in range(1, 6))
+    assert all(game.name(g, s) in bots.BOT_NAMES for s in range(1, 6))
 
 
 def test_heads_up_and_three_seats(client):
@@ -452,7 +452,7 @@ def test_built_states_render(client, which):
     client.get("/")
     states.install(store_of(client), aid(client), states.STATES[which]())
     t = client.get("/play").text
-    assert "Bot · Marigold" in t and len(re.findall(r'class="[^"]*\bpri\b', t)) == 1
+    assert "Marigold" in t and "Bot · " not in t and len(re.findall(r'class="[^"]*\bpri\b', t)) == 1
     if which == "bot-all-in":
         assert "raised to 12,345, all in" in t and "Call 12,345" in t and 'class="btn rz"' not in t
     if which == "showdown":

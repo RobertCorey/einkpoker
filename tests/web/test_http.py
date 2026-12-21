@@ -158,8 +158,8 @@ def test_pages_follow_the_kindle_rules(client, path):
 
 def test_about_has_the_chips_notice_and_18_plus(client):
     t = client.get("/about").text
-    for phrase in ["no monetary value", "cannot be bought, sold", "transferred or redeemed", "bots are always labelled",
-                   "18 or older"]:
+    for phrase in ["no monetary value", "cannot be bought, sold", "transferred or redeemed",
+                   "Every other player is a bot", "18 or older"]:
         assert phrase in t
 
 

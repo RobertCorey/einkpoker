@@ -1,4 +1,4 @@
-"""The table: 2-, 3- and 6-seat sit-and-gos against labelled bots, played one tap at a time.
+"""The table: 2-, 3- and 6-seat sit-and-gos against bots, played one tap at a time.
 
 Routes (all under /play):
   GET  /play            the table if a game is running, otherwise the first setup screen (pick the format)

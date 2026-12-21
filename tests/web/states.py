@@ -8,8 +8,8 @@ from einkpoker.poker import engine
 from einkpoker.poker.cards import parse_many
 from einkpoker.web import game
 
-LONG = "Bot · Marigold"
-NOTES = [f"Hand {i}: auto-folded 7c 2d. Bot · Marigold wins 1,234 with two pair, queens and nines, ace kicker."
+LONG = "Marigold"
+NOTES = [f"Hand {i}: auto-folded 7c 2d. Marigold wins 1,234 with two pair, queens and nines, ace kicker."
          for i in range(1, 6)]
 
 
