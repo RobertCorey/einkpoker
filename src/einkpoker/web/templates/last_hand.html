@@ -10,12 +10,12 @@
 {% endfor %}
 </div>
 {% else %}
-<p>Check the shuffle. Before the hand the table showed the first 8 characters of sha256 of the deck (as text, in dealing order) followed by the salt.</p>
-<p class="lbl">Deck</p>
+<p class="small">Before this hand the table showed <b>#{{ full_hash[:8] }}</b>: the start of the sha256 of the deck (as text, in dealing order) followed by the salt. Check it with any sha256 tool.</p>
+<p class="dl">Deck</p>
 <p class="mono deck">{{ deck }}</p>
-<p class="lbl">Salt</p>
+<p class="dl">Salt</p>
 <p class="mono deck">{{ salt }}</p>
-<p class="lbl">sha256</p>
+<p class="dl">sha256</p>
 <p class="mono deck"><b>{{ full_hash[:8] }}</b>{{ full_hash[8:] }}</p>
 {% endif %}
 {% endblock %}

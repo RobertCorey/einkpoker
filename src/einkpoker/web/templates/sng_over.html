@@ -11,9 +11,10 @@
 <tr><th>Bankroll</th><td>{{ chips(bankroll) }}</td></tr>
 </table>
 <p class="lbl">Last hand</p>
-{% for line in results %}
-<p>{{ line }}</p>
+{% for line in results[:3] %}
+<p class="small">{{ line }}</p>
 {% endfor %}
+{% if results | length > 3 %}<p class="small">{{ results | length - 3 }} more won chips: see Last hand.</p>{% endif %}
 </div>
 {% endblock %}
 {% block bar %}

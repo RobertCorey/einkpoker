@@ -12,13 +12,14 @@
 </table>
 <p class="cards"><span class="k">Board</span> {% if board %}<b class="mono">{{ board }}</b>{% else %}<span class="dim">none yet</span>{% endif %}</p>
 <p class="cards"><span class="k">You</span> <b class="mono">{{ mine }}</b><span class="pot">Pot {{ chips(view.pot_total) }}</span></p>
-{% for line in results %}
+{% for line in results[:3] %}
 <p class="res">{{ line }}</p>
 {% endfor %}
+{% if results | length > 3 %}<p class="note">{{ results | length - 3 }} more won chips: see Last hand.</p>{% endif %}
 {% for line in notes %}
-<p class="note">{{ line }}</p>
+<p class="note{% if not loop.last %} old{% endif %}">{{ line }}</p>
 {% endfor %}
-{% if more_notes %}<p class="note">And {{ more_notes }} more hand{{ "s" if more_notes > 1 }} skipped.</p>{% endif %}
+{% if more_notes %}<p class="note">{{ more_notes }} more hand{{ "s" if more_notes > 1 }} skipped: see Last hand.</p>{% endif %}
 </div>
 {% endblock %}
 {% block bar %}

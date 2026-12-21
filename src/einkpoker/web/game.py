@@ -36,10 +36,7 @@ from einkpoker.store import InsufficientChips
 from einkpoker.web.accounts import require_account
 from einkpoker.web.render import prefs, render
 
-try:  # the bot field (branch m1-bots)
-    from einkpoker.poker import bots, sim
-except ImportError:  # pragma: no cover - only until m1-bots is merged
-    bots = sim = None
+from einkpoker.poker import bots, ranges, sim
 
 HERO = 0
 KIND = "sng"  # the running sit-and-go
@@ -53,50 +50,10 @@ MAX_SHARE = 0.20  # a buy-in may be at most 20% of the bankroll
 FORMATS = (6, 3, 2)
 PAYOUTS = {2: (100,), 3: (100,), 6: (65, 35)}  # percent of the prize pool by place
 AUTOFOLD_STEPS = (0, 10, 20, 30, 40, 50, 60, 70)
-MAX_HANDS_PER_POST = 200  # auto-folded hands dealt in one request, at most
-STYLES = ("tag", "nit", "station", "lag", "shark")
-
-_FALLBACK_LEVELS = [(10, 20), (15, 30), (25, 50), (50, 100), (75, 150), (100, 200), (150, 300), (200, 400)]
-_FALLBACK_NAMES = ["Mabel", "Otis", "Ruth", "Hugo", "Iris", "Felix", "Nell", "Arlo", "Vera", "Gus"]
+MAX_HANDS_PER_POST = 200  # auto-folded or folded hands dealt in one request, at most
 
 
-def _levels():
-    return list(getattr(sim, "BLIND_LEVELS", _FALLBACK_LEVELS))
-
-
-def _hands_per_level() -> int:
-    return int(getattr(sim, "HANDS_PER_LEVEL", 10))
-
-
-def _bot_names() -> list[str]:
-    names = getattr(bots, "BOT_NAMES", _FALLBACK_NAMES)
-    if isinstance(names, dict):
-        names = list(names.values())
-    return [str(x) for x in names]
-
-
-def _bot_turns(h, styles: dict, rng):
-    """Let the bots act until a human must act or the hand ends."""
-    if sim is not None:
-        sim.bot_turns(h, styles, rng)
-        return
-    # TEMPORARY stand-in until branch m1-bots is merged: bots check or call. Not a bot; delete with the merge.
-    while not h.finished and h.to_act in styles:
-        engine.act(h, h.to_act, "call")
-
-
-# --- blinds, deck, fairness ----------------------------------------------------------------------------------------
-def blinds(hand_no: int) -> tuple[int, int]:
-    levels = _levels()
-    lv = (hand_no - 1) // _hands_per_level()
-    if lv < len(levels):
-        sb, bb = levels[lv]
-    else:
-        sb, bb = levels[-1]
-        sb, bb = sb * 2 ** (lv - len(levels) + 1), bb * 2 ** (lv - len(levels) + 1)
-    return int(sb), int(bb)
-
-
+# --- deck and fairness ---------------------------------------------------------------------------------------------
 def deck_text(deck) -> str:
     return " ".join(fmt(c) for c in deck)
 
@@ -112,47 +69,9 @@ def shuffled_deck() -> list[int]:
     return deck
 
 
-# --- preflop strength for auto-fold (Chen formula, as a percentile over all 1326 starting hands) -------------------
-def _chen(r1: int, r2: int, suited: bool) -> float:
-    hi, lo = max(r1, r2), min(r1, r2)
-    pts = {12: 10, 11: 8, 10: 7, 9: 6}.get(hi, (hi + 2) / 2)
-    if hi == lo:
-        return max(pts * 2, 5)
-    if suited:
-        pts += 2
-    gap = hi - lo - 1
-    pts -= (0, 1, 2, 4)[gap] if gap < 4 else 5
-    if gap <= 1 and hi < 10:
-        pts += 1
-    return pts
-
-
-def _percentiles() -> dict:
-    """{(hi, lo, suited): share of starting hands at least this good, 0..1}."""
-    combos = {}
-    for hi in range(13):
-        for lo in range(hi + 1):
-            for suited in ((False,) if hi == lo else (True, False)):
-                n = 6 if hi == lo else (4 if suited else 12)
-                combos[(hi, lo, suited)] = (_chen(hi, lo, suited), n)
-    out = {}
-    for key, (score, _) in combos.items():
-        out[key] = sum(n for s, n in combos.values() if s >= score) / 1326
-    return out
-
-
-TOP_SHARE = _percentiles()
-
-
-def top_share(cards) -> float:
-    """How good a starting hand is: 0.005 for aces ... 1.0 for the worst hands."""
-    a, b = cards
-    hi, lo = max(a >> 2, b >> 2), min(a >> 2, b >> 2)
-    return TOP_SHARE[(hi, lo, (a & 3) == (b & 3) and hi != lo)]
-
-
 def autofolds(cards, pct: int) -> bool:
-    return pct > 0 and top_share(cards) > 1 - pct / 100
+    """True for the worst `pct` percent of starting hands (Chen percentile, as the bots use)."""
+    return pct > 0 and ranges.pct(cards[0], cards[1]) > 1 - pct / 100
 
 
 # --- game state ----------------------------------------------------------------------------------------------------
@@ -177,8 +96,8 @@ def prizes(n: int, buyin: int) -> list[int]:
 
 def new_game(n: int, buyin: int) -> dict:
     sysrand = secrets.SystemRandom()
-    names = sysrand.sample(_bot_names(), n - 1)
-    styles = [sysrand.choice(STYLES) for _ in range(n - 1)]
+    names = sysrand.sample(list(bots.BOT_NAMES), n - 1)
+    styles = sysrand.sample(list(sim.DEFAULT_STYLES), n - 1)
     return {
         "v": VERSION,
         "id": secrets.token_hex(8),
@@ -192,9 +111,11 @@ def new_game(n: int, buyin: int) -> dict:
         "hand": None,  # engine.Hand.to_dict() of the hand being played (or just finished)
         "salt": None,
         "phase": "act",  # "act": your turn; "result": a hand you saw to showdown is over, tap Next
-        "notes": [],  # one-line summaries of hands skipped since your last action
+        "notes": [],  # one-line summaries of the last two hands skipped since your last action
+        "skipped": 0,  # how many were skipped
         "last": None,  # {"no", "hand", "salt"} of the last finished hand
         "busted": [],  # [[seat, hand_no, start_stack]] in the order seats went out
+        "memory": bots.new_memory(),  # what the bots have seen players do (public actions only)
     }
 
 
@@ -202,20 +123,11 @@ def style_map(g, h) -> dict:
     return {s: g["styles"][s] for s in range(g["n"]) if s != HERO and h.in_hand[s]}
 
 
-def _next_button(g) -> int:
-    n, stacks = g["n"], g["stacks"]
-    for i in range(1, n + 1):
-        s = (g["button"] + i) % n
-        if stacks[s] > 0:
-            return s
-    return g["button"]
-
-
 def deal(g):
     g["hand_no"] += 1
     if g["hand_no"] > 1:
-        g["button"] = _next_button(g)
-    sb, bb = blinds(g["hand_no"])
+        g["button"] = sim.next_button(g["stacks"], g["button"])
+    sb, bb = sim.blinds(g["hand_no"] - 1)
     deck = shuffled_deck()
     salt = secrets.token_hex(16)
     h = engine.new_hand(g["stacks"], g["button"], sb, bb, deck)
@@ -225,11 +137,15 @@ def deal(g):
 
 
 def name(g, s) -> str:
-    return "You" if s == HERO else f"Bot {g['names'][s]}"
+    if s == HERO:
+        return "You"
+    n = g["names"][s]
+    return n if n.startswith("Bot") else f"Bot · {n}"  # bots are always labelled
 
 
 def _finish_hand(g, h) -> bool:
     """Book a finished hand. Returns True when the sit-and-go is over for you."""
+    bots.observe(g["memory"], h)
     g["stacks"] = list(h.stacks)
     g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"]}
     for s in range(g["n"]):
@@ -250,31 +166,32 @@ def place_of(g) -> int:
 
 def advance(g, h, rng, autofold_pct: int):
     """Run the table until you have a decision, a hand you played to showdown is over, or the game ends.
-    Returns (h, over)."""
-    for _ in range(MAX_HANDS_PER_POST):
-        _bot_turns(h, style_map(g, h), rng)
+    Returns (h, over). Without auto-fold this ends within the current or the next hand; auto-fold stops after
+    MAX_HANDS_PER_POST hands so one request stays short."""
+    dealt = 0
+    while True:
+        sim.bot_turns(h, style_map(g, h), rng, g["memory"])
         if not h.finished:
             if h.to_act != HERO:  # pragma: no cover - the bot code must hand back only on our turn
                 raise RuntimeError(f"bots stopped on seat {h.to_act}")
             lg = engine.legal(h)
-            if h.street == "preflop" and not lg.can_check and autofolds(h.hole[HERO], autofold_pct):
+            if (h.street == "preflop" and not lg.can_check and dealt < MAX_HANDS_PER_POST
+                    and autofolds(h.hole[HERO], autofold_pct)):
                 engine.act(h, HERO, "fold")
                 g.setdefault("autofolded", []).append(g["hand_no"])
                 continue
             g["phase"] = "act"
             return h, False
         view = engine.public_view(h, HERO)
-        over = _finish_hand(g, h)
-        if over:
+        if _finish_hand(g, h):
             return h, True
-        hero_showed = any(e["type"] == "show" and e["seat"] == HERO for e in view["log"])
-        if hero_showed:
+        if any(e["type"] == "show" and e["seat"] == HERO for e in view["log"]):
             g["phase"] = "result"
             return h, False
-        g["notes"] = (g["notes"] + [summary(g, view, g["hand_no"])])[-20:]
+        g["notes"] = (g["notes"] + [summary(g, view, g["hand_no"])])[-2:]
+        g["skipped"] = g.get("skipped", 0) + 1
         h = deal(g)
-    g["phase"] = "act"  # pragma: no cover
-    return h, False
+        dealt += 1
 
 
 # --- describing hands ------------------------------------------------------------------------------------------------
@@ -287,7 +204,8 @@ def cards_text(cards) -> str:
 
 
 def awards(g, view) -> list[str]:
-    """'Bot Mabel wins 600 with two pair, kings and nines', one line per winner (their pots added up)."""
+    """'Bot · Mabel wins 600 with two pair, kings and nines', one line per winner (their pots added up), yours
+    first, then the biggest."""
     won, how, side_only = {}, {}, {}
     for e in view["log"]:
         if e["type"] != "award":
@@ -297,7 +215,7 @@ def awards(g, view) -> list[str]:
             how.setdefault(s, e["hand"])
             side_only[s] = side_only.get(s, True) and e["pot"] != 0
     out = []
-    for s, amt in won.items():
+    for s, amt in sorted(won.items(), key=lambda x: (x[0] != HERO, -x[1])):  # yours first, then biggest
         verb = "win" if s == HERO else "wins"
         pot = " (side pot)" if side_only[s] else ""
         tail = f" with {how[s]}" if how[s] else ""
@@ -448,7 +366,7 @@ async def play(request):
     return render(request, "table.html", account=acct, g=g, view=view, rows=seat_rows(g, view),
                   raises=raise_options(view), board=cards_text(view["board"]),
                   mine=cards_text(view["hole"][HERO] or []), results=awards(g, view) if h.finished else [],
-                  notes=g["notes"][-2:], more_notes=max(len(g["notes"]) - 2, 0),
+                  notes=g["notes"], more_notes=max(g.get("skipped", 0) - len(g["notes"]), 0),
                   blinds=(view["sb"], view["bb"]), autofold=_autofold_pct(store, acct.id))
 
 
@@ -532,7 +450,7 @@ async def act(request):
                 return _home_redirect()
         except engine.IllegalAction:
             return _home_redirect()
-        g["notes"], g["autofolded"] = [], []
+        g["notes"], g["autofolded"], g["skipped"] = [], [], 0
         h, over = advance(g, h, _rng(), _autofold_pct(store, acct.id))
         return _save(store, acct.id, g, h, over)
 
@@ -548,7 +466,7 @@ async def next_hand(request):
         h = engine.Hand.from_dict(g["hand"])
         if g["phase"] != "result" or _stale(g, h, form):
             return _home_redirect()
-        g["notes"], g["autofolded"] = [], []
+        g["notes"], g["autofolded"], g["skipped"] = [], [], 0
         h = deal(g)
         h, over = advance(g, h, _rng(), _autofold_pct(store, acct.id))
         return _save(store, acct.id, g, h, over)
