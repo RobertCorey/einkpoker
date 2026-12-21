@@ -50,3 +50,10 @@ Plain dicts in order; cards as text. `h.log` itself holds every seat's hole card
 ## bots.py and sim.py
 - `bots.decide(h, seat, style, rng) -> (kind, to)`, where `style` names a parameter set ("nit", "tag", "station", "lag", "shark", "boss"). Bots may only read public information plus their own hole cards (`h.hole[seat]`); `public_view(h, seat)` is exactly that.
 - `sim.play_sng(hero, n_seats=6, start_stack=1500, seed=0, styles=None) -> int`: plays a whole sit-and-go (blinds rise every 10 hands: 10/20, 15/30, 25/50, 50/100, 75/150, 100/200, 150/300, 200/400, then doubling) with `hero` in seat 0 against bots, and returns the hero's finishing place (1 = winner). `hero` is a callable `(hand, seat, legal) -> (kind, to)`.
+
+## Bot memory (added with bots.py)
+- `bots.decide(h, seat, style, rng, memory=None)`: `memory` is an optional JSON-ready dict per table (or per sit-and-go). Without it, bots don't adapt.
+- `bots.observe(memory, h)`: call once per finished hand. It reads only public action events from `h.log` (never hole cards), and tallies per-seat tendencies: preflop folds, shoves, fold-to-bet.
+- Each style has a `read` weight (0..1) for how much it trusts the memory; the boss trusts it fully.
+- `sim.bot_turns(h, seats_to_styles, rng, memory=None)` passes the memory through to every bot decision.
+- Persist the memory with the table's saved state, and migrate it with setdefault like any saved shape.
