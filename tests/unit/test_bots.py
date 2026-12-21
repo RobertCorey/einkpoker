@@ -45,7 +45,7 @@ def test_styles_and_names():
     keys = set(bots.STYLES["tag"])
     assert all(set(p) == keys for p in bots.STYLES.values())
     assert len(bots.BOT_NAMES) >= 6 and len(set(bots.BOT_NAMES)) == len(bots.BOT_NAMES)
-    assert all("Bot" in name for name in bots.BOT_NAMES)
+    assert all(name and "Bot" not in name for name in bots.BOT_NAMES)  # plain names (rob)
 
 
 def test_percentile_table():

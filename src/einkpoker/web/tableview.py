@@ -86,7 +86,7 @@ def name(g, s) -> str:
     if s == HERO:
         return "You"
     n = g["names"][s]
-    return n if n.startswith("Bot") else f"Bot · {n}"  # bots are always labelled
+    return n[len("Bot · "):] if n.startswith("Bot · ") else n  # plain names (rob, 2026-12-20); older saves had a prefix
 
 
 def awards(g, view) -> list[str]:

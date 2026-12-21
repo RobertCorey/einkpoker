@@ -10,7 +10,7 @@ A free poker site that feels like a calm, honest version of Zynga Poker and is b
 1. **One tap, one repaint.** Every action is a form POST then redirect. No animations. A screen fits without scrolling (height <= 696 px at 618 wide in the Kindle stand-in font).
 2. **No typing ever required.** No dropdowns, no text input in the game. Bet sizes are buttons.
 3. **Right thumb.** The most-used button sits bottom-right, always in the same place.
-4. **Honest chips.** Nothing for sale, no prizes, no transfers, no fake "players online". Bots are labelled everywhere they appear.
+4. **Honest chips.** Nothing for sale, no prizes, no transfers, no fake "players online". The site says plainly that every other player is a bot (rob dropped per-name "Bot" labels, 2026-12-20).
 5. **Status, not chips, is the reward.** Levels, titles and trophies never pay chips.
 6. **A stale page is harmless.** Every form carries the hand and action number; old ones do nothing.
 
