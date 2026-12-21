@@ -1,6 +1,7 @@
 """The screens around the game: home, profile, settings, about/rules, the beacon endpoint and /healthz."""
 from __future__ import annotations
 
+import math
 import threading
 import time
 from datetime import datetime, timezone
@@ -10,11 +11,14 @@ from starlette.routing import Route
 
 from einkpoker.web.accounts import client_ip, current_account, require_account
 from einkpoker.web.render import NIGHT_COOKIE, PREF_MAX_AGE, SIZE_COOKIE, SIZES, render
-from einkpoker.web.security import is_secure
+from einkpoker.web.security import ip_bucket, is_secure
 
 
+# Guest accounts are created only by home, the game routes, and the two pages that need a device: profile (shows
+# the account) and settings (its form needs the device's CSRF token). About, rules, 404s, robots.txt and the
+# beacon never create one: render() looks the visitor up without creating.
 async def home(request):
-    return render(request, "home.html")
+    return render(request, "home.html", account=current_account(request))
 
 
 async def profile(request):
@@ -36,7 +40,7 @@ async def settings(request):
             resp.set_cookie(SIZE_COOKIE, form["size"], max_age=PREF_MAX_AGE, httponly=True, samesite="lax",
                             secure=secure)
         return resp
-    return render(request, "settings.html")
+    return render(request, "settings.html", account=require_account(request))
 
 
 async def about(request):
@@ -52,32 +56,56 @@ async def hands(request):
 
 
 async def play_placeholder(request):
+    require_account(request)
     return render(request, "message.html", heading="Tables", message="The tables are being built. Come back soon.")
 
 
 # --- analytics beacon -------------------------------------------------------------------------------------------
+# Limits: BEACON_PER_MINUTE per network (IPv4 address or IPv6 /64), BEACON_GLOBAL_PER_MINUTE in all, and at most
+# BEACON_TRACKED networks counted per minute (beyond that, new networks are dropped until the minute turns, rather
+# than everyone's counters being reset). The events table itself is capped by Store.EVENTS_KEEP.
 BEACON_INTS = {"load": ("w", "h", "dh"), "tap": ("x", "y")}
 BEACON_PER_MINUTE = 120
+BEACON_GLOBAL_PER_MINUTE = 3000
+BEACON_TRACKED = 10000
 _beacon_lock = threading.Lock()
-_beacon_counts: dict[str, list] = {}
+_beacon_minute = -1
+_beacon_total = 0
+_beacon_counts: dict[str, int] = {}
 
 
-def _beacon_allowed(ip: str) -> bool:
-    minute = int(time.time() // 60)
+def _beacon_allowed(ip: str, now: float | None = None) -> bool:
+    global _beacon_minute, _beacon_total
+    minute = int((time.time() if now is None else now) // 60)
+    key = ip_bucket(ip)
     with _beacon_lock:
-        if len(_beacon_counts) > 10000:
+        if minute != _beacon_minute:  # a fixed window: every counter starts again when the minute turns
+            _beacon_minute, _beacon_total = minute, 0
             _beacon_counts.clear()
-        m, n = _beacon_counts.get(ip, (minute, 0))
-        n = n + 1 if m == minute else 1
-        _beacon_counts[ip] = [minute, n]
-        return n <= BEACON_PER_MINUTE
+        if _beacon_total >= BEACON_GLOBAL_PER_MINUTE:
+            return False
+        n = _beacon_counts.get(key)
+        if n is None and len(_beacon_counts) >= BEACON_TRACKED:
+            return False
+        if (n or 0) >= BEACON_PER_MINUTE:
+            return False
+        _beacon_counts[key] = (n or 0) + 1
+        _beacon_total += 1
+        return True
+
+
+def _float(v):
+    """A finite float, or None (for missing, junk, NaN and infinities)."""
+    try:
+        f = float(v)
+    except (TypeError, ValueError):
+        return None
+    return f if math.isfinite(f) else None
 
 
 def _int(v):
-    try:
-        return max(-100000, min(100000, int(float(v))))
-    except (TypeError, ValueError):
-        return None
+    f = _float(v)
+    return None if f is None else max(-100000, min(100000, int(f)))
 
 
 async def beacon(request):
@@ -86,10 +114,8 @@ async def beacon(request):
     if kind in BEACON_INTS and _beacon_allowed(client_ip(request)):
         data = {k: _int(q.get(k)) for k in BEACON_INTS[kind]}
         if kind == "load":
-            try:
-                data["dpr"] = round(min(max(float(q.get("dpr", "1")), 0), 10), 2)
-            except ValueError:
-                data["dpr"] = None
+            dpr = _float(q.get("dpr", "1"))
+            data["dpr"] = None if dpr is None else round(min(max(dpr, 0.0), 10.0), 2)
         else:
             data["tag"] = q.get("t", "")[:16]
             data["cls"] = q.get("c", "")[:40]

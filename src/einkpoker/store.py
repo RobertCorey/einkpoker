@@ -1,7 +1,7 @@
 """SQLite storage: accounts, device tokens, the chip ledger, saved games and analytics events.
 
-One file, `$EINKPOKER_DATA/einkpoker.sqlite3`, in WAL mode. Migrations are numbered SQL scripts tracked by
-`PRAGMA user_version` and run when a `Store` opens the file.
+One file, `$EINKPOKER_DATA/einkpoker.sqlite3`, in WAL mode. Migrations are numbered lists of SQL statements
+tracked by `PRAGMA user_version` and run when a `Store` opens the file. Append new ones; never edit old ones.
 
 Chips: the bankroll is never stored. It is `SUM(delta)` over the account's ledger rows, and every movement is one row
 with a reason from `REASONS`. There is deliberately no way to move chips between accounts (docs/design.md, "Honest
@@ -20,6 +20,7 @@ import threading
 import time
 from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import count
 
 DB_NAME = "einkpoker.sqlite3"
 STARTING_CHIPS = 2500
@@ -29,53 +30,52 @@ GRANT_REASONS = frozenset({"start", "bonus", "refill"})
 GAME_REASONS = frozenset({"sng_buyin", "sng_prize", "cash_buyin", "cash_out"})
 REASONS = GRANT_REASONS | GAME_REASONS
 
-MIGRATIONS = [
+MIGRATIONS: list[list[str]] = [
     # 1: the M1 schema.
-    """
-    CREATE TABLE accounts (
-        id INTEGER PRIMARY KEY,
-        name TEXT NOT NULL,
-        created_at INTEGER NOT NULL
-    );
-    CREATE TABLE device_tokens (
-        id INTEGER PRIMARY KEY,
-        account_id INTEGER NOT NULL REFERENCES accounts(id),
-        token_hash BLOB NOT NULL UNIQUE,
-        label TEXT,
-        created_at INTEGER NOT NULL,
-        last_seen_at INTEGER NOT NULL
-    );
-    CREATE INDEX device_tokens_account ON device_tokens(account_id);
-    CREATE TABLE ledger (
-        id INTEGER PRIMARY KEY,
-        account_id INTEGER NOT NULL REFERENCES accounts(id),
-        delta INTEGER NOT NULL,
-        reason TEXT NOT NULL,
-        ref TEXT,
-        created_at INTEGER NOT NULL
-    );
-    CREATE INDEX ledger_account ON ledger(account_id);
-    CREATE TABLE saved_games (
-        account_id INTEGER NOT NULL REFERENCES accounts(id),
-        kind TEXT NOT NULL,
-        data TEXT NOT NULL,
-        updated_at INTEGER NOT NULL,
-        PRIMARY KEY (account_id, kind)
-    );
-    CREATE TABLE events (
-        id INTEGER PRIMARY KEY,
-        at INTEGER NOT NULL,
-        account_id INTEGER,
-        kind TEXT NOT NULL,
-        path TEXT,
-        data TEXT NOT NULL
-    );
-    CREATE TABLE signups (
-        ip_hash BLOB NOT NULL,
-        at INTEGER NOT NULL
-    );
-    CREATE INDEX signups_ip ON signups(ip_hash, at);
-    """,
+    [
+        """CREATE TABLE accounts (
+            id INTEGER PRIMARY KEY,
+            name TEXT NOT NULL,
+            created_at INTEGER NOT NULL)""",
+        """CREATE TABLE device_tokens (
+            id INTEGER PRIMARY KEY,
+            account_id INTEGER NOT NULL REFERENCES accounts(id),
+            token_hash BLOB NOT NULL UNIQUE,
+            label TEXT,
+            created_at INTEGER NOT NULL,
+            last_seen_at INTEGER NOT NULL)""",
+        "CREATE INDEX device_tokens_account ON device_tokens(account_id)",
+        """CREATE TABLE ledger (
+            id INTEGER PRIMARY KEY,
+            account_id INTEGER NOT NULL REFERENCES accounts(id),
+            delta INTEGER NOT NULL,
+            reason TEXT NOT NULL,
+            ref TEXT,
+            created_at INTEGER NOT NULL)""",
+        "CREATE INDEX ledger_account ON ledger(account_id)",
+        """CREATE TABLE saved_games (
+            account_id INTEGER NOT NULL REFERENCES accounts(id),
+            kind TEXT NOT NULL,
+            data TEXT NOT NULL,
+            updated_at INTEGER NOT NULL,
+            PRIMARY KEY (account_id, kind))""",
+        """CREATE TABLE events (
+            id INTEGER PRIMARY KEY,
+            at INTEGER NOT NULL,
+            account_id INTEGER,
+            kind TEXT NOT NULL,
+            path TEXT,
+            data TEXT NOT NULL)""",
+        """CREATE TABLE signups (
+            ip_hash BLOB NOT NULL,
+            at INTEGER NOT NULL)""",
+        "CREATE INDEX signups_ip ON signups(ip_hash, at)",
+    ],
+    # 2: when each device's cookie was last sent, so it can be re-sent before it expires (accounts.py).
+    [
+        "ALTER TABLE device_tokens ADD COLUMN issued_at INTEGER NOT NULL DEFAULT 0",
+        "UPDATE device_tokens SET issued_at=created_at",
+    ],
 ]
 
 
@@ -90,6 +90,13 @@ class Account:
     created_at: int
 
 
+@dataclass(frozen=True)
+class Device:
+    account_id: int
+    last_seen_at: int
+    issued_at: int  # when the cookie was last sent to the device
+
+
 def data_dir() -> str:
     d = os.environ.get("EINKPOKER_DATA")
     if not d:
@@ -99,10 +106,14 @@ def data_dir() -> str:
 
 
 class Store:
+    EVENTS_KEEP = 200_000  # analytics keeps the newest this many rows...
+    EVENTS_PRUNE_EVERY = 1000  # ...checked every this many inserts (and on the first insert after start)
+
     def __init__(self, path: str | None = None, clock=time.time):
         self.path = path or os.path.join(data_dir(), DB_NAME)
         self.clock = clock
         self._local = threading.local()
+        self._event_inserts = count()
         self.migrate()
 
     # --- connections and transactions -------------------------------------------------------------------------
@@ -154,10 +165,9 @@ class Store:
     def migrate(self):
         with self.transaction() as c:
             v = c.execute("PRAGMA user_version").fetchone()[0]
-            for i, script in enumerate(MIGRATIONS[v:], start=v + 1):
-                for stmt in script.split(";"):
-                    if stmt.strip():
-                        c.execute(stmt)
+            for i, statements in enumerate(MIGRATIONS[v:], start=v + 1):
+                for stmt in statements:
+                    c.execute(stmt)
                 c.execute(f"PRAGMA user_version={i}")
 
     @property
@@ -179,19 +189,29 @@ class Store:
     def add_token(self, account_id: int, token_hash: bytes, label: str | None = None):
         """Register a device. Only the hash of the cookie token is stored; an account may have many devices."""
         now = self.now()
-        self.conn.execute("INSERT INTO device_tokens(account_id, token_hash, label, created_at, last_seen_at) "
-                          "VALUES (?, ?, ?, ?, ?)", (account_id, token_hash, label, now, now))
+        self.conn.execute("INSERT INTO device_tokens(account_id, token_hash, label, created_at, last_seen_at, "
+                          "issued_at) VALUES (?, ?, ?, ?, ?, ?)", (account_id, token_hash, label, now, now, now))
 
-    def token_account(self, token_hash: bytes, touch_after: int = 3600) -> tuple[int, int] | None:
-        """(account_id, last_seen_at) for a device token hash, or None. Bumps last_seen_at at most hourly."""
-        r = self.conn.execute("SELECT account_id, last_seen_at FROM device_tokens WHERE token_hash=?",
+    def device(self, token_hash: bytes, touch_after: int = 3600) -> Device | None:
+        """The device for a token hash, or None. Bumps last_seen_at at most hourly (the returned value is the one
+        from before the bump)."""
+        r = self.conn.execute("SELECT account_id, last_seen_at, issued_at FROM device_tokens WHERE token_hash=?",
                               (token_hash,)).fetchone()
         if not r:
             return None
         now = self.now()
         if now - r["last_seen_at"] >= touch_after:
             self.conn.execute("UPDATE device_tokens SET last_seen_at=? WHERE token_hash=?", (now, token_hash))
-        return r["account_id"], r["last_seen_at"]
+        return Device(r["account_id"], r["last_seen_at"], r["issued_at"])
+
+    def token_account(self, token_hash: bytes, touch_after: int = 3600) -> tuple[int, int] | None:
+        """(account_id, last_seen_at) for a device token hash, or None. Bumps last_seen_at at most hourly."""
+        d = self.device(token_hash, touch_after)
+        return (d.account_id, d.last_seen_at) if d else None
+
+    def mark_token_issued(self, token_hash: bytes):
+        """Record that the device's cookie was just sent again."""
+        self.conn.execute("UPDATE device_tokens SET issued_at=? WHERE token_hash=?", (self.now(), token_hash))
 
     def devices(self, account_id: int) -> list[sqlite3.Row]:
         return self.conn.execute("SELECT id, label, created_at, last_seen_at FROM device_tokens WHERE account_id=? "
@@ -260,8 +280,17 @@ class Store:
 
     # --- analytics --------------------------------------------------------------------------------------------
     def log_event(self, kind: str, data: dict, account_id: int | None = None, path: str | None = None):
+        """Store one analytics event. The table is capped at EVENTS_KEEP rows, oldest dropped first. NaN and
+        infinity are refused (ValueError): they aren't JSON."""
+        blob = json.dumps(data, separators=(",", ":"), allow_nan=False)
         self.conn.execute("INSERT INTO events(at, account_id, kind, path, data) VALUES (?, ?, ?, ?, ?)",
-                          (self.now(), account_id, kind, path, json.dumps(data, separators=(",", ":"))))
+                          (self.now(), account_id, kind, path, blob))
+        if next(self._event_inserts) % self.EVENTS_PRUNE_EVERY == 0:
+            self.prune_events()
+
+    def prune_events(self, keep: int | None = None):
+        keep = self.EVENTS_KEEP if keep is None else keep
+        self.conn.execute("DELETE FROM events WHERE id <= (SELECT MAX(id) FROM events) - ?", (keep,))
 
     def events(self, kind: str | None = None, limit: int = 100) -> list[dict]:
         q, args = "SELECT * FROM events", []

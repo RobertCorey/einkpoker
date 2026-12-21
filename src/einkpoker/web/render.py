@@ -1,7 +1,8 @@
 """`render(request, template, **ctx)`: the one way pages are drawn.
 
 Every template extends `base.html` and gets:
-  account      the visitor's Account (a guest is created on first visit) or None if rate-limited
+  account      the visitor's Account, or None. render() never creates a guest: a handler that should (home, the
+               game routes) calls current_account()/require_account() first and may pass account= in
   bankroll     the account's chips (int), or 0
   csrf_field   a hidden <input> to put inside every POST form (the middleware refuses POSTs without it)
   csrf         the bare token, if you build a form some other way
@@ -59,7 +60,7 @@ def prefs(request) -> dict:
 
 def render(request, template: str, status: int = 200, **ctx) -> HTMLResponse:
     store, secret = request.app.state.store, request.app.state.secret
-    account = ctx.pop("account", None) or current_account(request)
+    account = ctx.pop("account", None) or current_account(request, create=False)
     th = getattr(request.state, "token_hash", None)
     token = csrf_token(secret, th) if th else ""
     page = env.get_template(template).render(

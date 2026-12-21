@@ -4,15 +4,21 @@
 - CSRF: each device's token is its device cookie's hash run through an HMAC, so it needs no storage. Every POST
   must carry it in the `csrf` form field. If an Origin header is sent it must match the Host, except that Origin
   "null" (which the Kindle browser sometimes sends) and a missing Origin are allowed: the token is what counts.
-- `SecurityMiddleware` enforces that for every unsafe method, adds headers, and sets the device cookie when a
-  request created a new guest (see accounts.py).
+- `SecurityMiddleware` parses the device cookie once per request (`device_token`; a request with two `ep_t`
+  cookies is refused with a 400) and puts it in `request.state.device_token`, which is the only place
+  accounts.py reads it. It checks CSRF on every unsafe method against that same token, adds headers, and sets the
+  device cookie when a request created a new guest or the cookie is due a refresh (see accounts.py).
+- Rate limits count by `ip_bucket`: the IPv4 address, or the IPv6 /64.
 """
 from __future__ import annotations
 
 import hashlib
 import hmac
+import ipaddress
 import os
+import re
 import secrets
+import tempfile
 from urllib.parse import parse_qsl, urlsplit
 
 from starlette.datastructures import Headers, MutableHeaders
@@ -41,20 +47,43 @@ HEADERS = {
 }
 
 
+SECRET_BYTES = 32
+TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{43}")  # new_token(): 32 bytes, urlsafe base64 without padding
+CSRF_RE = re.compile(r"[0-9a-f]{32}")  # csrf_token()
+
+
+def _read_secret(path: str) -> bytes:
+    with open(path, "rb") as f:
+        key = f.read()
+    if len(key) < SECRET_BYTES:
+        raise RuntimeError(f"{path} holds {len(key)} bytes, not {SECRET_BYTES}: it is damaged. Delete it to make a "
+                           "new one (that signs every device out of its CSRF tokens, not out of its account).")
+    return key
+
+
 def load_secret(directory: str | None = None) -> bytes:
-    path = os.path.join(directory or data_dir(), "secret.key")
+    """Read `secret.key`, or create it. Safe when several processes start at once on a fresh data dir: the key is
+    written to a temporary file which is then hard-linked into place, so `secret.key` is never seen half-written,
+    and whoever loses the race reads the winner's key."""
+    d = directory or data_dir()
+    path = os.path.join(d, "secret.key")
     try:
-        with open(path, "rb") as f:
-            key = f.read()
-        if len(key) >= 32:
-            return key
+        return _read_secret(path)
     except FileNotFoundError:
         pass
-    key = secrets.token_bytes(32)
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(key)
-    return key
+    fd, tmp = tempfile.mkstemp(prefix=".secret-", dir=d)  # mode 0600
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(secrets.token_bytes(SECRET_BYTES))
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.link(tmp, path)  # fails if another process got there first; never replaces a key
+        except FileExistsError:
+            pass
+    finally:
+        os.unlink(tmp)
+    return _read_secret(path)
 
 
 def new_token() -> str:
@@ -67,6 +96,20 @@ def hash_token(token: str) -> bytes:
 
 def csrf_token(secret: bytes, token_hash: bytes) -> str:
     return hmac.new(secret, b"csrf:" + token_hash, hashlib.sha256).hexdigest()[:32]
+
+
+def ip_bucket(ip: str) -> str:
+    """The unit rate limits count by: an IPv4 address, or an IPv6 address's /64 (one household or phone usually
+    gets a whole /64, so per-address limits on IPv6 are no limit at all)."""
+    try:
+        addr = ipaddress.ip_address(ip)
+    except ValueError:
+        return ip
+    if addr.version == 6:
+        if addr.ipv4_mapped:
+            return str(addr.ipv4_mapped)
+        return str(ipaddress.ip_network(f"{addr}/64", strict=False))
+    return str(addr)
 
 
 def ip_hash(secret: bytes, ip: str) -> bytes:
@@ -101,6 +144,30 @@ async def _read_body(receive) -> bytes | None:
             return body
 
 
+class DuplicateCookie(Exception):
+    pass
+
+
+def device_token(headers: Headers) -> str | None:
+    """The device cookie, parsed once for the whole request. Several `ep_t` cookies (a cookie planted from another
+    subdomain, say) raise DuplicateCookie rather than picking one: picking differently in two places is how a
+    planted cookie gets past CSRF. A value that isn't shaped like one of our tokens counts as no cookie."""
+    found = []
+    for part in headers.get("cookie", "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k.strip() == COOKIE:
+            found.append(v.strip())
+    if len(found) > 1:
+        raise DuplicateCookie
+    return found[0] if found and TOKEN_RE.fullmatch(found[0]) else None
+
+
+def csrf_ok(secret: bytes, token: str | None, given) -> bool:
+    if not token or not isinstance(given, str) or not CSRF_RE.fullmatch(given):
+        return False
+    return hmac.compare_digest(given, csrf_token(secret, hash_token(token)))
+
+
 class SecurityMiddleware:
     def __init__(self, app, secret: bytes):
         self.app = app
@@ -111,6 +178,13 @@ class SecurityMiddleware:
             return await self.app(scope, receive, send)
         state = scope.setdefault("state", {})
         headers = Headers(scope=scope)
+        try:
+            token = device_token(headers)
+        except DuplicateCookie:
+            return await self._send_with_headers(
+                refused_page(400, "Refused: your browser sent two sign-in cookies. Clear this site's cookies and "
+                                  "try again."), scope, receive, send)
+        state["device_token"] = token  # accounts.current_account reads this, and only this
 
         if scope["method"] in UNSAFE:
             refusal = None
@@ -123,9 +197,7 @@ class SecurityMiddleware:
                 ctype = headers.get("content-type", "").split(";")[0].strip().lower()
                 fields = dict(parse_qsl(body.decode("latin-1"))) if ctype == "application/x-www-form-urlencoded" \
                     else {}
-                token = _cookie(headers, COOKIE)
-                want = csrf_token(self.secret, hash_token(token)) if token else None
-                if not want or not hmac.compare_digest(fields.get(CSRF_FIELD, ""), want):
+                if not csrf_ok(self.secret, token, fields.get(CSRF_FIELD)):
                     refusal = (403, "Refused: this page is out of date. Go back, reload it, and try again.")
             if refusal:
                 return await self._send_with_headers(refused_page(*refusal), scope, receive, send)
@@ -176,10 +248,3 @@ def _replay(body: bytes, upstream):
         return await upstream()  # later reads wait for the real disconnect
     return receive
 
-
-def _cookie(headers: Headers, name: str) -> str | None:
-    for part in headers.get("cookie", "").split(";"):
-        k, _, v = part.strip().partition("=")
-        if k == name and v:
-            return v
-    return None

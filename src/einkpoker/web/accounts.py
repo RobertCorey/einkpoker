@@ -5,7 +5,13 @@ and a device: a random 256-bit token sent back as an HttpOnly cookie, of which o
 devices per account (pairing codes, M3) just add rows to `device_tokens`.
 
 Use `current_account(request)` from any handler. It returns the visitor's Account, creating a guest if needed, or
-None when this IP has made too many accounts recently (`require_account` turns that into a 429 page).
+None when this network has made too many accounts recently (`require_account` turns that into a 429 page). Only
+the home page and the game routes should create guests; other pages pass `create=False` (render() does), so
+crawlers and stray 404s don't fill the accounts table.
+
+The device cookie is read once, by SecurityMiddleware (security.device_token), and handed over in
+`request.state.device_token`. Nothing else may read it from `request.cookies`: the CSRF check and the account
+lookup must agree on which cookie counts.
 """
 from __future__ import annotations
 
@@ -15,10 +21,10 @@ import secrets
 from starlette.exceptions import HTTPException
 
 from einkpoker.store import Account
-from einkpoker.web.security import COOKIE, hash_token, ip_hash, new_token
+from einkpoker.web.security import hash_token, ip_bucket, ip_hash, new_token
 
 SIGNUP_WINDOW = 3600
-REFRESH_COOKIE_AFTER = 7 * 86400  # re-send the cookie to devices not seen for a week, so it never quietly expires
+REFRESH_COOKIE_AFTER = 7 * 86400  # re-send the cookie a week after it was last sent, so it never quietly expires
 
 ADJECTIVES = """Amber Ash Autumn Blue Brave Brisk Bright Calm Cedar Clever Copper Coral Crimson Dusk Early Fern
 Gentle Golden Gray Green Hazel Indigo Ivory Jade Jolly Keen Lucky Maple Merry Misty Noble Olive Plum Quiet Rapid
@@ -54,20 +60,20 @@ def current_account(request, create: bool = True) -> Account | None:
     store, secret = request.app.state.store, request.app.state.secret
     st.account_checked, st.account, st.token_hash = True, None, None
 
-    token = request.cookies.get(COOKIE)
+    token = getattr(st, "device_token", None)  # set by SecurityMiddleware, already validated
     if token:
         th = hash_token(token)
-        found = store.token_account(th)
-        if found:
-            account_id, last_seen = found
-            st.account, st.token_hash = store.account(account_id), th
-            if store.now() - last_seen >= REFRESH_COOKIE_AFTER:
+        dev = store.device(th)
+        if dev:
+            st.account, st.token_hash = store.account(dev.account_id), th
+            if store.now() - dev.issued_at >= REFRESH_COOKIE_AFTER:
                 st.set_token = token
+                store.mark_token_issued(th)
             return st.account
     if not create:
         return None
 
-    ih = ip_hash(secret, client_ip(request))
+    ih = ip_hash(secret, ip_bucket(client_ip(request)))
     if store.signups_since(ih, store.now() - SIGNUP_WINDOW) >= signup_limit():
         return None
     token = new_token()
