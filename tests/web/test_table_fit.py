@@ -69,6 +69,22 @@ def check_raise_row(k, label, n):
         assert not b["over"] and b["size_lines"] == 1 and b["amt_lines"] == 1, f"{label}: raise button wraps {b}"
 
 
+LINES = ("() => { const q = s => document.querySelector(s); const r = e => e.getBoundingClientRect();"
+         " const d = q('.you .hd'); return {you: r(q('.you')).height, board: r(q('.cards')).height,"
+         " links: r(q('.tlinks')).top, brand: r(q('.brand')).bottom,"
+         " cut: d ? d.scrollWidth > d.clientWidth + 1 : false, words: d ? d.innerText : ''}; }")
+
+
+def check_lines(k, label):
+    """The top line (brand, Last hand, Auto-fold, ...) and the You line (cards, hand words, pot) are one line
+    each, and the hand words are never cut short."""
+    m = k.page.evaluate(LINES)
+    assert m["links"] < m["brand"], f"{label}: the top line wraps {m}"
+    assert m["you"] < 1.5 * m["board"], f"{label}: the You line wraps {m}"
+    assert not m["cut"], f"{label}: the hand words are cut short {m}"
+    return m
+
+
 def over_state():
     g = states.showdown_side_pots()
     g.update(place=2, prize=525, phase="over")
@@ -93,6 +109,9 @@ def test_table_screens_fit(server, player, k, size, night, zoom):
         states.install(store, aid, build())
         k.goto(server.url + "/play")
         nat = check(k, f"{tag} {which}")
+        words = check_lines(k, f"{tag} {which}")["words"]
+        if which == "river-words":
+            assert words == ("two pair, Q-7" if zoom == "3" else "two pair, queens and sevens"), words
         if which == "four-raises":
             check_raise_row(k, f"{tag} {which}", 4)
         TALLEST[(size, zoom)] = max(TALLEST.get((size, zoom), (0, "")), (nat, which))

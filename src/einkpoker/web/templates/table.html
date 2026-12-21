@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {# The table, for the sit-and-go (base "/play", cash None) and the cash tables (base "/cash", cash = session info). #}
 {% block title %}Table · Einkpoker{% endblock %}
-{% block top %}<span class="tlinks"><a href="{{ base }}/last">Last hand</a>{% if cash %}<a href="/cash/options">Options</a><form class="inl" method="post" action="/cash/leave">{{ csrf_field }}<input type="hidden" name="game" value="{{ g.id }}"><button class="lnk leave" type="submit">Leave table</button></form>{% else %}<a href="/play/autofold">Auto-fold{{ " " ~ autofold ~ "%" if autofold else "" }}</a>{% endif %}</span>{% endblock %}
+{% block top %}<span class="tlinks"><a href="{{ base }}/last">Last hand</a><a class="af" href="/play/autofold?back={{ base }}"><span class="zl">Auto-fold</span><span class="zs">Fold</span>: {{ autofold }}</a>{% if cash %}<form class="inl" method="post" action="/cash/leave">{{ csrf_field }}<input type="hidden" name="game" value="{{ g.id }}"><button class="lnk leave" type="submit">Leave</button></form>{% endif %}</span>{% endblock %}
 {% block main %}
 <link rel="stylesheet" href="{{ static('table.css') }}">
 <div class="tbl" data-hand="{{ g.hand_no }}" data-seq="{{ view.seq }}"{% if cash %} data-stack="{{ cash.stack }}" data-buyin="{{ g.buyin }}"{% endif %}>
@@ -15,7 +15,7 @@
 {% endfor %}
 </table>
 <p class="cards"><span class="k">Board</span> {% if board %}<b class="mono">{{ board }}</b>{% else %}<span class="dim">none yet</span>{% endif %}</p>
-<p class="cards"><span class="k">You</span> <b class="mono">{{ mine }}</b><span class="pot">Pot {{ chips(view.pot_total) }}</span></p>
+<p class="cards you"><span class="k">You</span><b class="mono">{{ mine }}</b><span class="hd">{{ desc[prefs.size] }}</span><span class="pot">Pot {{ chips(view.pot_total) }}</span></p>
 {% for line in results[:3] %}
 <p class="res">{{ line }}</p>
 {% endfor %}

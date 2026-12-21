@@ -1,19 +1,16 @@
 {% extends "base.html" %}
 {% block title %}Auto-fold · Einkpoker{% endblock %}
 {% block main %}
+<link rel="stylesheet" href="{{ static('table.css') }}">
 <h1>Auto-fold</h1>
-<p>Skip the boring hands: when you face a bet before the flop with one of your worst starting hands, it folds for you. You never fold a free check.</p>
-<form id="af" method="post" action="/play/autofold" data-autosubmit>
-{{ csrf_field }}
-<p class="lbl">Fold the worst</p>
-<div class="chips">
-{% for s in steps %}
-<label class="chip"><input type="radio" name="pct" value="{{ s }}"{% if s == pct %} checked{% endif %}><span>{{ "Off" if s == 0 else s ~ "%" }}</span></label>
+<p class="small zh">Before the flop, folds your hand when that style would fold it right there: by your position, the raises and limps before you, how many are at the table and your stack. Never a free check, never after the flop.</p>
+<form id="af" method="post" action="/play/autofold">
+{{ csrf_field }}<input type="hidden" name="back" value="{{ back }}">
+{% for key, label, _, blurb in styles %}
+<button class="btn sty{% if key == current %} on{% endif %}" type="submit" name="style" value="{{ key }}"><b>{{ label }}</b><span class="bl"> · {{ blurb }}</span></button>
 {% endfor %}
-</div>
 </form>
-<p class="small">Skipped hands get a one-line summary on the table.</p>
 {% endblock %}
 {% block bar %}
-<div class="rt"><a class="btn" href="/play">Table</a><button class="btn pri" form="af" type="submit">Save</button></div>
+<div class="rt">{% if back != "/play" %}<a class="btn" href="/cash/options">Cash options</a>{% endif %}<a class="btn pri" href="{{ back }}">Back</a></div>
 {% endblock %}

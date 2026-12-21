@@ -2,7 +2,7 @@
 
 Written 2026-12-20. Audience: whoever changes `raise_options()` in `src/einkpoker/web/game.py`.
 
-The player is rob, who used to win at online 2c/4c 6-max cash and thinks in standard sizes. The table has one row of at most 4 raise buttons, plus Fold and Check/Call. All in goes furthest from the thumb (left). The likeliest choice goes nearest the thumb (right). Today every spot shows `All in | Pot | 1/2 pot | Min`. That's fine for a flop but wrong preflop, where nobody opens to "1/2 pot".
+The player is rob, who used to win at online 2c/4c 6-max cash and thinks in standard sizes. The table has one row of at most 4 raise buttons, plus Fold and Check/Call. All in goes furthest from the thumb (left). The presets are always drawn in size order, biggest to smallest (section 4.2). Before this spec every spot showed `All in | Pot | 1/2 pot | Min`. That's fine for a flop but wrong preflop, where nobody opens to "1/2 pot".
 
 Our game is a sit-and-go, not a cash game. It starts at 1500 chips with 10/20 blinds (75bb), and the blinds go up every 10 hands. Stacks fall below 40bb quickly, so the short-stack rules below matter as much as the 100bb ones.
 
@@ -138,7 +138,9 @@ Use plain ASCII ("x", "%"). No fractions like ½, since e-ink fonts render them 
 
 ### 4.2 Table: situation → buttons, left to right
 
-Slot 1 (left, far from the thumb) is always All in. Slot 4 (right, nearest the thumb) is the default.
+Slot 1 (left, far from the thumb) is always All in. The "default" column is each situation's likeliest size: it has priority when presets are dropped or de-duplicated (4.3).
+
+**Layout rule (rob, 2026-12-21: "bets should always be in order"):** the slots below say *which* sizes a situation offers and in what priority, not where they sit. On screen the row is always in size order, the same on every street: All in leftmost, then the presets from biggest to smallest, so the smallest is nearest the thumb. For example the river row is `All in | 150% | 75% | 33%`, and facing an open in position it is `All in | 4x | Pot | 3x`.
 
 | Situation | Condition | Slot 1 | Slot 2 | Slot 3 | Slot 4 (default) |
 |---|---|---|---|---|---|
@@ -183,7 +185,7 @@ Process presets in priority order: slot 4, then 3, then 2.
 2. **Drop at or near all in:** drop the preset if `to ≥ eff`, since it is All in anyway.
    - **Commit rule (postflop and preflop re-raises):** also drop it if a call would leave less than half a pot behind. With `called_pot = pot_total + (to − h) + (to − cur)` and `behind = eff − to`, drop when `behind < 0.5 · called_pot`. A bet like that is a jam in disguise, and SPR theory says to jam instead.
 3. **De-duplicate:** if two surviving presets land on the same chip amount, or within 0.5bb preflop or 10% of each other postflop, keep the one in the slot nearer the thumb.
-4. **Compact:** remaining presets slide right so the default stays in slot 4. Empty slots are left out, not shown greyed. **All in is always present and always leftmost** whenever `lo` is not None. When it's the only raise, the row is just `All in` next to Fold and Call.
+4. **Compact and sort:** empty slots are left out, not shown greyed, and the surviving presets are drawn biggest first, smallest nearest the thumb (the layout rule in 4.2). **All in is always present and always leftmost** whenever `lo` is not None. When it's the only raise, the row is just `All in` next to Fold and Call.
 5. **When `lo == hi`** (the stack is too small for a full raise; the engine returns `lo = min(cur + min_inc, hi)`), show only All in.
 6. **When `legal.min_raise_to is None`** (a short all-in didn't reopen the action, or nobody is left to raise), show no raise row. The engine already handles this.
 7. **Engine contract:** every button posts `to`, which must satisfy `lo ≤ to ≤ hi`, or `to == hi`. Steps 1-2 guarantee it. Never post an amount above `eff` other than `hi` itself: it's legal, but the button would read wrong.
@@ -198,7 +200,7 @@ Process presets in priority order: slot 4, then 3, then 2.
 
 ### 4.5 Open questions for rob
 
-- **Turn and river order:** slot 4 is 75% and slot 3 is 33%, so the row isn't in size order. The alternative is a fixed descending order on every street (`All in | 150% | 75% | 33%`), which puts the default one slot from the thumb but keeps muscle memory steady. The brief's "likeliest nearest" rule picked the table above. Change it if rob prefers fixed order.
+- **Turn and river order:** settled. rob asked for fixed size order (2026-12-21), so the river row is `All in | 150% | 75% | 33%`: the 75% default is one slot from the thumb, and muscle memory is the same on every street.
 - **Live-style sizes:** if the bots ever play like a live table with many limps, iso sizes may need +1bb.
 
 ---

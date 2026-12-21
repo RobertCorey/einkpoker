@@ -398,7 +398,7 @@ def test_busted_with_no_bankroll_can_only_leave(client):
 
 def test_auto_top_up(client):
     client.get("/cash/options")
-    client.post("/cash/options", data={"csrf": csrf(client), "pct": "0", "topup": "1"})
+    client.post("/cash/options", data={"csrf": csrf(client), "topup": "1"})
     assert 'name="topup" value="1" checked' in client.get("/cash/options").text
     no = _short(client, 120)["hand_no"]
     t = client.get("/cash").text
@@ -483,7 +483,7 @@ def test_raise_options_interface():
     view = engine.public_view(h, h.to_act)
     legal = view["legal"]
     opts = betsizes.raise_options(view, legal, 4)
-    assert opts == [("All in", 400), ("3bb", 12), ("2bb", 8), ("2.5bb", 10)]
+    assert opts == [("All in", 400), ("3bb", 12), ("2.5bb", 10), ("2bb", 8)]
     assert all(isinstance(lbl, str) and 8 <= to <= 400 for lbl, to in opts)
     assert len({to for _, to in opts}) == len(opts)
     assert betsizes.raise_options(view, None, 4) == []
@@ -509,7 +509,8 @@ def test_deck_hash_on_the_cash_table_is_checked_against_the_same_hand(client):
     """As on the sit-and-go: the last-hand deck check names the # shown for that hand, or says it wasn't shown."""
     from test_game import check_deck_hashes
     client.get("/cash/options")
-    client.post("/cash/options", data={"csrf": csrf(client), "pct": "70", "topup": "1"})
+    client.post("/cash/options", data={"csrf": csrf(client), "topup": "1"})
+    client.post("/play/autofold", data={"csrf": csrf(client), "style": "nit", "back": "/cash"})
     sit(client)
     assert "shown" in check_deck_hashes(client, "/cash")
 

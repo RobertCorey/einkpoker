@@ -8,7 +8,7 @@ Routes (all under /cash):
   POST /cash/topup     top up to 100 big blinds: now if you're busted, otherwise before the next hand
   POST /cash/leave     fold your hand if one is running, credit your chips behind (cash_out) and stand up
   GET  /cash/last      the last hand's history and deck check, as on the sit-and-go
-  GET/POST /cash/options  auto-fold (shared with the sit-and-go) and auto top-up
+  GET/POST /cash/options  auto top-up (auto-fold is on the table's top line: /play/autofold?back=/cash)
 
 Chips. Your buy-in and top-ups leave the ledger when you bring them and your stack comes back when you leave, so at
 every moment `bankroll + g["stacks"][HERO] == everything granted + g["net"]` (plus earlier sessions' results), where
@@ -39,7 +39,7 @@ from einkpoker.web import tableview as tv
 from einkpoker.web.accounts import require_account
 from einkpoker.web.game import apply_action
 from einkpoker.web.render import render
-from einkpoker.web.tableview import AUTOFOLD_STEPS, HERO
+from einkpoker.web.tableview import HERO
 
 KIND = "cash"  # the table you're seated at
 STATS_KIND = "cash_stats"  # {"autotopup", "max_bb", "sessions", "hands", "net", "house_net", "last"}
@@ -238,8 +238,9 @@ def style_map(g, h) -> dict:
     return {s: g["styles"][s] for s in range(g["n"]) if s != HERO and h.in_hand[s]}
 
 
-def advance(g, h, rng, autofold_pct: int, wallet: Wallet):
-    """Run the table until you have a decision, a hand you saw to showdown is over, or you're out of chips.
+def advance(g, h, rng, autofold: str, wallet: Wallet):
+    """Run the table until you have a decision, a hand you were in is over (tv.played, or you showed down), or
+    you're out of chips. `autofold` is your auto-fold style key.
     Returns the hand to show (the one being played, or the one just finished)."""
     dealt = 0
     while True:
@@ -247,7 +248,7 @@ def advance(g, h, rng, autofold_pct: int, wallet: Wallet):
         if not h.finished:
             if h.to_act != HERO:  # pragma: no cover - the bot code must hand back only on our turn
                 raise RuntimeError(f"bots stopped on seat {h.to_act}")
-            if dealt < MAX_HANDS_PER_POST and tv.should_autofold(h, autofold_pct):
+            if dealt < MAX_HANDS_PER_POST and tv.should_autofold(h, autofold, rng, g["memory"], "cash"):
                 engine.act(h, HERO, "fold")
                 g["autofolded"].append(g["hand_no"])
                 continue
@@ -258,7 +259,7 @@ def advance(g, h, rng, autofold_pct: int, wallet: Wallet):
         if g["stacks"][HERO] == 0 and not (wallet.autotopup and wallet.bankroll() > 0):
             g["phase"] = "busted"
             return h
-        if any(e["type"] == "show" and e["seat"] == HERO for e in view["log"]):
+        if tv.played(view) or any(e["type"] == "show" and e["seat"] == HERO for e in view["log"]):
             g["phase"] = "result"
             return h
         g["notes"] = (g["notes"] + [tv.summary(g, view, g["hand_no"])])[-2:]
@@ -342,7 +343,7 @@ def lobby(request):
     d = default_stake(bank, st["max_bb"])
     return render(request, "cash_lobby.html", account=acct, seats=n, rows=rows,
                   default=stake_name(*d) if d else None, last=st["last"], autotopup=st["autotopup"],
-                  autofold=tv.autofold_pct(store, acct.id))
+                  autofold=tv.autofold_label(tv.autofold_style(store, acct.id)))
 
 
 def _table(request, acct, store, g):
@@ -360,7 +361,7 @@ def _table(request, acct, store, g):
     cash = {"stack": behind, "line": line, "topup": "Top up" if can_top else "",
             "rebuy": f"Rebuy {tv.chips(rebuy)}" if rebuy else ""}
     return render(request, "table.html", account=acct, base="/cash", cash=cash,
-                  autofold=tv.autofold_pct(store, acct.id), **ctx)
+                  autofold=tv.autofold_label(tv.autofold_style(store, acct.id)), **ctx)
 
 
 @tv.posted
@@ -383,7 +384,7 @@ def sit(request, form):
         store.save_game(acct.id, STATS_KIND, st)
         wallet = Wallet(store, acct.id, st["autotopup"])
         h = deal(g, wallet)
-        h = advance(g, h, tv.rng(), tv.autofold_pct(store, acct.id), wallet)
+        h = advance(g, h, tv.rng(), tv.autofold_style(store, acct.id), wallet)
         return _save(store, acct.id, g, h)
 
 
@@ -401,7 +402,7 @@ def act(request, form):
         if not apply_action(h, str(form.get("a", ""))):
             return tv.redirect("/cash")
         g["notes"], g["autofolded"], g["skipped"] = [], [], 0
-        h = advance(g, h, tv.rng(), tv.autofold_pct(store, acct.id), _wallet(store, acct.id))
+        h = advance(g, h, tv.rng(), tv.autofold_style(store, acct.id), _wallet(store, acct.id))
         return _save(store, acct.id, g, h)
 
 
@@ -411,7 +412,7 @@ def _next(store, acct, g):
     h = deal(g, wallet)
     if h is None:  # still no chips: stay on the busted screen
         return tv.redirect("/cash")
-    h = advance(g, h, tv.rng(), tv.autofold_pct(store, acct.id), wallet)
+    h = advance(g, h, tv.rng(), tv.autofold_style(store, acct.id), wallet)
     return _save(store, acct.id, g, h)
 
 
@@ -485,8 +486,9 @@ def last_hand(request):
 def options(request):
     acct = require_account(request)
     store = _store(request)
-    return render(request, "cash_options.html", account=acct, steps=AUTOFOLD_STEPS,
-                  pct=tv.autofold_pct(store, acct.id), autotopup=_stats(store, acct.id)["autotopup"])
+    return render(request, "cash_options.html", account=acct,
+                  autofold=tv.autofold_label(tv.autofold_style(store, acct.id)),
+                  autotopup=_stats(store, acct.id)["autotopup"])
 
 
 @tv.posted
@@ -494,7 +496,6 @@ def options_set(request, form):
     acct = require_account(request)
     store = _store(request)
     with store.transaction():
-        tv.set_autofold(store, acct.id, tv.to_int(form.get("pct")))
         if form.get("topup") in ("0", "1"):
             st = _stats(store, acct.id)
             st["autotopup"] = form.get("topup") == "1"

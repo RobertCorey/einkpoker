@@ -36,6 +36,7 @@ table.kv { border-collapse: collapse; margin: 0 0 12px; }
   text-decoration: none; cursor: pointer;
 }
 .pri { background: #000; color: #fff; font-weight: bold; }
+.btn.on { background: #000; color: #fff; }  /* the current choice in a list of buttons (auto-fold styles) */
 .wide { min-width: 220px; }
 /* Right-aligned button rows. Chromium 80 has no flex gap, so space with margins. */
 .rt {

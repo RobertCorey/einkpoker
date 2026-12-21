@@ -45,3 +45,19 @@ form.inl { display: inline; }
 /* Explanations that give way at the larger text sizes. */
 .z2 .zh, .z3 .zh { display: none; }
 .info .lnk { margin-left: 8px; font-weight: bold; }
+/* The auto-fold picker: one full-width button per style, the current one inverted (colours in base/night.css). */
+.sty { display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 8px 12px; min-height: 52px; }
+.sty .bl { font-size: 18px; }
+/* "You  Ah Kd  pair of aces, king kicker  Pot 120" on one line: the words are shorter at the larger text sizes
+   (tableview.hand_words), and as a last resort give way to an ellipsis, so the cards and the pot always show. */
+.you { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; }
+.you .k, .you .mono, .you .pot { -webkit-flex: none; flex: none; }
+.you .mono { margin-left: 6px; }
+.you .hd { -webkit-flex: 1 1 auto; flex: 1 1 auto; min-width: 0; margin: 0 8px 0 12px; font-size: 18px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.you .pot { float: none; }
+/* The top line's auto-fold link: "Auto-fold: Tight", "Fold: Tight" from text size 1 up, so the cash table's
+   Last hand, Auto-fold and Leave fit beside the brand and Feedback. */
+.af .zs { display: none; }
+.z1 .af .zl, .z2 .af .zl, .z3 .af .zl { display: none; }
+.z1 .af .zs, .z2 .af .zs, .z3 .af .zs { display: inline; }

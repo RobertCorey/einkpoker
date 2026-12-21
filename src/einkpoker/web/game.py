@@ -8,7 +8,7 @@ Routes (all under /play):
   POST /play/next       from a hand's result, deal the next one
   GET  /play/last       the last hand's full history (public_view only), with the deck and salt revealed
   GET  /play/over       your place and prize when a sit-and-go ends (carries data-sng-over)
-  GET/POST /play/autofold  the opt-in auto-fold setting
+  GET/POST /play/autofold  the auto-fold style picker (?back=/play or /cash), shared by both tables
 
 How a POST runs: inside one `store.transaction()` it loads the saved game, checks the form's game id, hand and
 action numbers against it (a stale form changes nothing and just redirects), applies your action, lets the bots act
@@ -37,7 +37,7 @@ from einkpoker.web import tableview as tv
 from einkpoker.web.accounts import require_account
 from einkpoker.web.render import render
 from einkpoker.web.tableview import (  # noqa: F401 - re-exported: tests and older callers use game.<name>
-    AUTOFOLD_STEPS, HERO, PREFS_KIND, autofolds, awards, cards_text, chips, deck_hash, deck_text, history_lines,
+    AUTOFOLD_STYLES, HERO, PREFS_KIND, awards, cards_text, chips, deck_hash, deck_text, history_lines,
     name, seat_rows, shuffled_deck, summary,
 )
 
@@ -178,8 +178,9 @@ def prize_for(g, place: int, tied: int) -> int:
     return shared // (tied + 1)
 
 
-def advance(g, h, rng, autofold_pct: int):
-    """Run the table until you have a decision, a hand you played to showdown is over, or the game ends.
+def advance(g, h, rng, autofold: str):
+    """Run the table until you have a decision, a hand you were in is over (tv.played, or you showed down), or the
+    game ends. `autofold` is your auto-fold style key (tv.AUTOFOLD_STYLES).
     Returns (h, over). Without auto-fold this ends within the current or the next hand; auto-fold stops after
     MAX_HANDS_PER_POST hands so one request stays short."""
     dealt = 0
@@ -188,7 +189,7 @@ def advance(g, h, rng, autofold_pct: int):
         if not h.finished:
             if h.to_act != HERO:  # pragma: no cover - the bot code must hand back only on our turn
                 raise RuntimeError(f"bots stopped on seat {h.to_act}")
-            if dealt < MAX_HANDS_PER_POST and tv.should_autofold(h, autofold_pct):
+            if dealt < MAX_HANDS_PER_POST and tv.should_autofold(h, autofold, rng, g["memory"], "sng"):
                 engine.act(h, HERO, "fold")
                 g["autofolded"].append(g["hand_no"])
                 continue
@@ -197,7 +198,7 @@ def advance(g, h, rng, autofold_pct: int):
         view = engine.public_view(h, HERO)
         if _finish_hand(g, h):
             return h, True
-        if any(e["type"] == "show" and e["seat"] == HERO for e in view["log"]):
+        if tv.played(view) or any(e["type"] == "show" and e["seat"] == HERO for e in view["log"]):
             g["phase"] = "result"
             return h, False
         g["notes"] = (g["notes"] + [summary(g, view, g["hand_no"])])[-2:]
@@ -235,7 +236,7 @@ def play(request):
     acct = require_account(request)
     store = _store(request)
     g = _load(store, acct.id)
-    autofold = tv.autofold_pct(store, acct.id)
+    autofold = tv.autofold_label(tv.autofold_style(store, acct.id))
     if not g:
         return render(request, "sng_new.html", account=acct, formats=FORMATS, autofold=autofold)
     h = engine.Hand.from_dict(g["hand"])
@@ -275,7 +276,7 @@ def start(request, form):
         except InsufficientChips:
             return _home_redirect(f"/play/buyin?seats={n}")
         h = deal(g)
-        h, over = advance(g, h, tv.rng(), tv.autofold_pct(store, acct.id))
+        h, over = advance(g, h, tv.rng(), tv.autofold_style(store, acct.id))
         return _save(store, acct.id, g, h, over)
 
 
@@ -311,7 +312,7 @@ def act(request, form):
         if not apply_action(h, a):
             return _home_redirect()
         g["notes"], g["autofolded"], g["skipped"] = [], [], 0
-        h, over = advance(g, h, tv.rng(), tv.autofold_pct(store, acct.id))
+        h, over = advance(g, h, tv.rng(), tv.autofold_style(store, acct.id))
         return _save(store, acct.id, g, h, over)
 
 
@@ -342,7 +343,7 @@ def next_hand(request, form):
             return _home_redirect()
         g["notes"], g["autofolded"], g["skipped"] = [], [], 0
         h = deal(g)
-        h, over = advance(g, h, tv.rng(), tv.autofold_pct(store, acct.id))
+        h, over = advance(g, h, tv.rng(), tv.autofold_style(store, acct.id))
         return _save(store, acct.id, g, h, over)
 
 
@@ -368,17 +369,28 @@ def over(request):
     return render(request, "sng_over.html", account=acct, g=g, results=awards(g, view), hands=g["hand_no"])
 
 
+AUTOFOLD_BACK = ("/play", "/cash", "/cash/options")  # where the picker may send you back to
+
+
+def _autofold_back(v) -> str:
+    return v if v in AUTOFOLD_BACK else "/play"
+
+
 @tv.posted
 def autofold_set(request, form):
+    """Set the auto-fold style and go straight back (to the table, usually). Nothing about the game changes: the
+    new style is used from your next decision on."""
     acct = require_account(request)
-    tv.set_autofold(_store(request), acct.id, tv.to_int(form.get("pct")))
-    return _home_redirect("/play/autofold")
+    tv.set_autofold(_store(request), acct.id, str(form.get("style", "")))
+    return _home_redirect(_autofold_back(str(form.get("back", ""))))
 
 
 def autofold(request):
+    """The one-screen auto-fold picker, reached from the table's top line (?back=/play or /cash)."""
     acct = require_account(request)
-    return render(request, "autofold.html", account=acct, steps=AUTOFOLD_STEPS,
-                  pct=tv.autofold_pct(_store(request), acct.id))
+    return render(request, "autofold.html", account=acct, styles=tv.AUTOFOLD_STYLES,
+                  current=tv.autofold_style(_store(request), acct.id),
+                  back=_autofold_back(request.query_params.get("back")))
 
 
 routes = [

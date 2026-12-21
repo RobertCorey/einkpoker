@@ -274,7 +274,7 @@ def test_deck_hash_is_revealed_and_checks_out(client):
     """Review fix (flaky in CI): hands dealt and finished inside one tap never showed their Deck #, and the check
     used to compare the last hand's deck with whichever # was on screen before."""
     client.get("/play/autofold")
-    client.post("/play/autofold", data={"csrf": csrf(client), "pct": "70"})
+    client.post("/play/autofold", data={"csrf": csrf(client), "style": "nit"})
     outcomes = set()
     for _ in range(6):
         start(client, 6, 100)
@@ -328,32 +328,24 @@ def test_last_hand_before_any_hand(client):
 def test_autofold_skips_bad_hands_with_a_summary(client):
     client.get("/play/autofold")
     tok = csrf(client)
-    client.post("/play/autofold", data={"csrf": tok, "pct": "70"})
-    assert 'value="70" checked' in client.get("/play/autofold").text
-    client.post("/play/autofold", data={"csrf": tok, "pct": "33"})  # not a step: ignored
-    assert 'value="70" checked' in client.get("/play/autofold").text
+    r = client.post("/play/autofold", data={"csrf": tok, "style": "nit", "back": "/play"})
+    assert r.status_code == 200 and r.url.path == "/play"
+    assert 'value="nit"' in client.get("/play/autofold").text
+    assert re.search(r'class="btn sty on" type="submit" name="style" value="nit"', client.get("/play/autofold").text)
+    client.post("/play/autofold", data={"csrf": tok, "style": "maniac"})  # not a style: ignored
+    assert re.search(r'class="btn sty on" type="submit" name="style" value="nit"', client.get("/play/autofold").text)
     start(client)
+    assert '<span class="zl">Auto-fold</span><span class="zs">Fold</span>: Nit</a>' in client.get("/play").text
     notes = []
 
     def each(html):
         notes.extend(re.findall(r'<p class="note">(Hand \d+: auto-folded [^<]+)</p>', html))
-        g = saved(client)
-        h = engine.Hand.from_dict(g["hand"])
-        if not h.finished and h.street == "preflop" and h.to_act == 0 and not engine.legal(h).can_check:
-            assert not game.autofolds(h.hole[0], 70), "this hand should have been auto-folded"
     for _ in range(8):  # calling every hand can bust before a bad hand comes along: play games until one does
         play_until_over(client, each=each)
         if notes:
             break
         start(client)
     assert notes
-
-
-def test_autofold_threshold():
-    from einkpoker.poker.cards import parse_many
-    assert not game.autofolds(parse_many("Ah As"), 70)
-    assert game.autofolds(parse_many("7c 2d"), 10)
-    assert not game.autofolds(parse_many("7c 2d"), 0)
 
 
 def test_place_counts_players_busted_in_the_same_hand():

@@ -1,5 +1,6 @@
 """The preset raise buttons follow docs/research/bet-sizing.md, section 4: one case per row of its button table,
-built from real engine states, plus properties over thousands of random spots."""
+built from real engine states, plus properties over thousands of random spots. The row is always in size order:
+All in, then biggest to smallest (rob, 2026-12-21)."""
 import random
 
 import pytest
@@ -30,52 +31,51 @@ def opts(view):
 AI = "All in"
 CASES = [
     # --- unopened ---
-    ("UTG, 100bb", DEEP, "", [(AI, 2000), ("3bb", 60), ("2bb", 40), ("2.5bb", 50)]),
-    ("button, 100bb", DEEP, "f f f", [(AI, 2000), ("3bb", 60), ("2bb", 40), ("2.5bb", 50)]),
-    ("SB vs BB, 100bb", DEEP, "f f f f", [(AI, 2000), ("4bb", 80), ("2.5bb", 50), ("3bb", 60)]),
+    ("UTG, 100bb", DEEP, "", [(AI, 2000), ("3bb", 60), ("2.5bb", 50), ("2bb", 40)]),
+    ("button, 100bb", DEEP, "f f f", [(AI, 2000), ("3bb", 60), ("2.5bb", 50), ("2bb", 40)]),
+    ("SB vs BB, 100bb", DEEP, "f f f f", [(AI, 2000), ("4bb", 80), ("3bb", 60), ("2.5bb", 50)]),
     ("UTG, 30bb", [600] * 6, "", [(AI, 600), ("2.5bb", 50), ("2bb", 40)]),
     ("SB vs BB, 30bb", [600] * 6, "f f f f", [(AI, 600), ("3bb", 60), ("2.5bb", 50)]),
     ("UTG, 15bb", [300] * 6, "", [(AI, 300), ("2bb", 40)]),
     ("UTG, 8bb", [160] * 6, "", [(AI, 160)]),
-    ("heads-up SB, 100bb", [2000, 2000], "", [(AI, 2000), ("3bb", 60), ("2bb", 40), ("2.5bb", 50)]),
+    ("heads-up SB, 100bb", [2000, 2000], "", [(AI, 2000), ("3bb", 60), ("2.5bb", 50), ("2bb", 40)]),
     ("heads-up SB, 30bb", [600, 600], "", [(AI, 600), ("2.5bb", 50), ("2bb", 40)]),
     ("SB, deep, BB has 15bb (effective stack)", [2000, 2000, 300, 2000, 2000, 2000], "f f f f",
      [(AI, 2000), ("2bb", 40)]),
     # --- limpers: IP 3bb, OOP 4bb, +1bb per limper ---
-    ("button iso, one limper", DEEP, "c f f", [(AI, 2000), ("Pot", 90), ("5bb", 100), ("4bb", 80)]),
-    ("button iso, two limpers", DEEP, "c c f", [(AI, 2000), ("Pot", 110), ("6bb", 120), ("5bb", 100)]),
-    ("SB iso, one limper", DEEP, "c f f f", [(AI, 2000), ("Pot", 80), ("6bb", 120), ("5bb", 100)]),
-    ("BB iso, one limper and the SB", DEEP, "c f f f c", [(AI, 2000), ("Pot", 80), ("7bb", 140), ("6bb", 120)]),
-    ("BB vs a completed SB is in position", DEEP, "f f f f c", [(AI, 2000), ("Pot", 60), ("5bb", 100),
-                                                                 ("4bb", 80)]),
+    ("button iso, one limper", DEEP, "c f f", [(AI, 2000), ("5bb", 100), ("Pot", 90), ("4bb", 80)]),
+    ("button iso, two limpers", DEEP, "c c f", [(AI, 2000), ("6bb", 120), ("Pot", 110), ("5bb", 100)]),
+    ("SB iso, one limper", DEEP, "c f f f", [(AI, 2000), ("6bb", 120), ("5bb", 100), ("Pot", 80)]),
+    ("BB iso, one limper and the SB", DEEP, "c f f f c", [(AI, 2000), ("7bb", 140), ("6bb", 120), ("Pot", 80)]),
+    ("BB vs a completed SB is in position", DEEP, "f f f f c", [(AI, 2000), ("5bb", 100), ("4bb", 80), ("Pot", 60)]),
     ("iso at 15bb", [300] * 6, "c f f", [(AI, 300), ("4bb", 80)]),
     # --- facing an open: 3x IP, 4x OOP, + one open per caller ---
-    ("button vs UTG open", DEEP, "r 50 f f", [(AI, 2000), ("Pot", 180), ("4x", 200), ("3x", 150)]),
-    ("BB vs button open", DEEP, "f f f r 50 f", [(AI, 2000), ("Pot", 160), ("3x", 150), ("4x", 200)]),
+    ("button vs UTG open", DEEP, "r 50 f f", [(AI, 2000), ("4x", 200), ("Pot", 180), ("3x", 150)]),
+    ("BB vs button open", DEEP, "f f f r 50 f", [(AI, 2000), ("4x", 200), ("Pot", 160), ("3x", 150)]),
     # SB opens 3bb; the BB is in position, and Pot (to 180) lands on 3x, so only 3x stays
     ("BB vs SB open is in position", DEEP, "f f f f r 60", [(AI, 2000), ("4x", 240), ("3x", 180)]),
-    ("button squeeze, one caller", DEEP, "r 50 f c", [(AI, 2000), ("Pot", 230), ("4x", 250), ("3x", 200)]),
-    ("vs a min-raise, 3x is 6bb", DEEP, "r 40 f f", [(AI, 2000), ("Pot", 150), ("4x", 160), ("3x", 120)]),
+    ("button squeeze, one caller", DEEP, "r 50 f c", [(AI, 2000), ("4x", 250), ("Pot", 230), ("3x", 200)]),
+    ("vs a min-raise, 3x is 6bb", DEEP, "r 40 f f", [(AI, 2000), ("4x", 160), ("Pot", 150), ("3x", 120)]),
     ("facing an open at 25bb", [500] * 6, "r 50 f f", [(AI, 500)]),
     # --- facing a 3-bet: 2.2x IP / 2.5x OOP as the default ---
-    ("UTG opener vs button 3-bet (OOP)", DEEP, "r 50 f f r 150 f f", [(AI, 2000), ("2.2x", 330), ("2.5x", 380)]),
+    ("UTG opener vs button 3-bet (OOP)", DEEP, "r 50 f f r 150 f f", [(AI, 2000), ("2.5x", 380), ("2.2x", 330)]),
     ("button opener vs SB 3-bet (IP)", DEEP, "f f f r 50 r 200 f", [(AI, 2000), ("2.5x", 500), ("2.2x", 440)]),
     ("facing a 3-bet at 50bb", [1000] * 6, "r 50 f f r 150 f f", [(AI, 1000)]),
     ("facing a 4-bet", DEEP, "r 50 f f r 150 f f r 380", [(AI, 2000)]),
     # --- postflop, first to bet ---
     ("flop c-bet", DEEP, "f f f r 50 f c k", [(AI, 1950), ("Pot", 110), ("75%", 80), ("33%", 40)]),
     ("turn barrel", DEEP, "f f f r 50 f c k r 80 c k",
-     [(AI, 1870), ("150%", 400), ("33%", 90), ("75%", 200)]),
+     [(AI, 1870), ("150%", 400), ("75%", 200), ("33%", 90)]),
     ("river bet, 200bb", [4000] * 6, "f f f r 50 f c k r 80 c k r 200 c k",
-     [(AI, 3670), ("150%", 1000), ("33%", 220), ("75%", 500)]),
+     [(AI, 3670), ("150%", 1000), ("75%", 500), ("33%", 220)]),
     ("river bet, 100bb: 150% would leave under half a pot behind", DEEP, "f f f r 50 f c k r 80 c k r 200 c k",
-     [(AI, 1670), ("33%", 220), ("75%", 500)]),
+     [(AI, 1670), ("75%", 500), ("33%", 220)]),
     ("flop donk (BB first)", DEEP, "f f f r 50 f c", [(AI, 1950), ("Pot", 110), ("75%", 80), ("33%", 40)]),
     ("limped pot: 33% is below the minimum, so Min", DEEP, "f f f f c k",
      [(AI, 1980), ("Pot", 40), ("75%", 30), ("Min", 20)]),
     # --- postflop, facing a bet: 3x, 2.5x, Pot ---
-    ("facing a flop bet", DEEP, "f f f r 50 f c r 40", [(AI, 1950), ("Pot", 230), ("2.5x", 100), ("3x", 120)]),
-    ("check-raise a c-bet", DEEP, "f f f r 50 f c k r 40", [(AI, 1950), ("Pot", 230), ("2.5x", 100), ("3x", 120)]),
+    ("facing a flop bet", DEEP, "f f f r 50 f c r 40", [(AI, 1950), ("Pot", 230), ("3x", 120), ("2.5x", 100)]),
+    ("check-raise a c-bet", DEEP, "f f f r 50 f c k r 40", [(AI, 1950), ("Pot", 230), ("3x", 120), ("2.5x", 100)]),
     # --- postflop, facing a raise: 2.2x, Pot ---
     ("facing a raise", DEEP, "f f f r 50 f c k r 40 r 120", [(AI, 1950), ("Pot", 470), ("2.2x", 260)]),
     # --- short and committed ---
@@ -162,6 +162,7 @@ def test_properties_over_random_spots():
             assert isinstance(to, int) and lo <= to < hi, (label, to, lo, hi)
             labels.add(label)
         presets = tos[1:]
+        assert presets == sorted(presets, reverse=True), "the row is in size order (rob)"
         for i, a in enumerate(presets):  # no near-duplicates
             for b in presets[i + 1:]:
                 gap = v["bb"] / 2 if v["street"] == "preflop" else 0.1 * max(a, b)

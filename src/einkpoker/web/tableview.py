@@ -12,14 +12,27 @@ import secrets
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import RedirectResponse
 
-from einkpoker.poker import engine, ranges
-from einkpoker.poker.cards import fmt
+from einkpoker.poker import bots, engine, evaluate, ranges
+from einkpoker.poker.cards import RANKS, fmt
 from einkpoker.web import betsizes
 from einkpoker.web.render import prefs, render
 
 HERO = 0
-PREFS_KIND = "table_prefs"  # {"autofold": percent}, shared by every table
-AUTOFOLD_STEPS = (0, 10, 20, 30, 40, 50, 60, 70)
+PREFS_KIND = "table_prefs"  # {"autofold": style key}, shared by every table
+# Auto-fold styles, tightest last but one: (key, label, the bot style whose preflop code decides, one-line blurb).
+# Each folds your hand before the flop only where that bot style would fold it (bots.preflop_folds).
+AUTOFOLD_STYLES = (
+    ("off", "Off", None, "Every decision is yours."),
+    ("nit", "Nit", "nit", "Plays only strong hands."),
+    ("tight", "Tight", "tag", "A solid, tight-aggressive range."),
+    ("regular", "Regular", "shark", "A little wider, like a good regular."),
+    ("loose", "Loose", "lag", "Plays lots of hands, most of all late."),
+)
+AUTOFOLD_KEYS = tuple(k for k, *_ in AUTOFOLD_STYLES)
+# Share of 6-max hands (75bb, before the flop, BB checks included) each style folds, measured with bots at the
+# table. Used once, to move the old "fold the worst N%" setting to the nearest style.
+AUTOFOLD_SHARE = {"nit": 0.84, "tight": 0.78, "regular": 0.76, "loose": 0.70}
+NEVER_AUTOFOLD_TOP = 0.03  # AA-JJ and AK are never auto-folded, whatever an all-in equity sample says
 # Hand history pages, by text size (prefs.size): screen rows per page, and characters per row (a little under what
 # fits, in the stand-in font). A long line costs as many rows as it wraps to.
 ROWS_PER_PAGE = (15, 14, 12, 11)
@@ -64,13 +77,33 @@ def shown_hash(g) -> str | None:
     return g["hash"] if g.get("shown_no") == g["hand_no"] else None
 
 
-def autofolds(cards, pct: int) -> bool:
-    """True for the worst `pct` percent of starting hands (Chen percentile, as the bots use)."""
-    return pct > 0 and ranges.pct(cards[0], cards[1]) > 1 - pct / 100
+def autofold_label(key: str) -> str:
+    return next(label for k, label, *_ in AUTOFOLD_STYLES if k == key)
 
 
-def should_autofold(h, pct: int) -> bool:
-    return h.street == "preflop" and not engine.legal(h).can_check and autofolds(h.hole[HERO], pct)
+def autofold_key(v) -> str:
+    """A saved auto-fold setting as a style key. Older saves hold a percent ("fold the worst N%"): 0 is Off, and
+    any other percent becomes the style whose fold share is nearest."""
+    if v in AUTOFOLD_KEYS:
+        return v
+    if isinstance(v, int) and not isinstance(v, bool) and v > 0:
+        return min(AUTOFOLD_SHARE, key=lambda k: abs(AUTOFOLD_SHARE[k] - v / 100))
+    return "off"
+
+
+def should_autofold(h, key: str, rng, memory=None, mode="sng") -> bool:
+    """Fold for you before the flop when your auto-fold style would fold this hand in this exact spot. Only at your
+    first decision of a hand (once you've called or raised, the hand is yours to play), never a free check, never
+    after the flop, never AA-JJ or AK."""
+    style = next((bot for k, _, bot, _ in AUTOFOLD_STYLES if k == key), None)
+    if style is None or h.finished or h.street != "preflop" or h.to_act != HERO:
+        return False
+    if any(e["type"] == "action" and e["seat"] == HERO for e in h.log):
+        return False
+    a, b = h.hole[HERO]
+    if ranges.pct(a, b) <= NEVER_AUTOFOLD_TOP:
+        return False
+    return bots.preflop_folds(h, HERO, style, rng, memory, mode)
 
 
 # --- describing hands ------------------------------------------------------------------------------------------------
@@ -118,6 +151,115 @@ def summary(g, view, no) -> str:
     if folded:
         head += f"auto-folded {cards_text(mine)}. " if auto and mine else "you folded. "
     return head + " ".join(awards(g, view))
+
+
+def played(view) -> bool:
+    """You were in this hand: you put chips in voluntarily (a call, bet or raise), or you saw a flop (from the big
+    blind). A hand like that ends on its result page, even when nobody showed down."""
+    if not view["in_hand"][HERO]:
+        return False
+    for e in view["log"]:
+        if e["type"] == "action" and e["seat"] == HERO and e["action"] in ("call", "bet", "raise"):
+            return True
+    flop = any(e["type"] == "board" for e in view["log"])
+    return flop and folded_on(view) != "preflop"
+
+
+def folded_on(view) -> str | None:
+    """The street you folded on, or None."""
+    return next((e["street"] for e in view["log"]
+                 if e["type"] == "action" and e["seat"] == HERO and e["action"] == "fold"), None)
+
+
+def street_phrase(street: str) -> str:
+    return "before the flop" if street == "preflop" else f"on the {street}"
+
+
+def result_lines(g, view) -> list[str]:
+    """A finished hand's result for the table: the awards, and, when nobody showed down, how it ended
+    ("Everyone folded, you win 120.", "Mabel wins 300, you folded on the river.")."""
+    lines = awards(g, view)
+    if not lines:
+        return lines
+    showdown = any(e["type"] == "show" for e in view["log"])
+    fold = folded_on(view)
+    if not showdown:
+        won = {s for e in view["log"] if e["type"] == "award" for s in e["seats"]}
+        if HERO in won and len(won) == 1:
+            total = sum(a for e in view["log"] if e["type"] == "award" for a in e["amounts"])
+            return [f"Everyone folded, you win {chips(total)}."]
+        if fold:
+            lines[0] = f"{lines[0][:-1]}, you folded {street_phrase(fold)}."
+            return lines
+    if fold:
+        lines.append(f"You folded {street_phrase(fold)}.")
+    return lines
+
+
+_N = ("two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "jack", "queen", "king", "ace")
+_P = ("twos", "threes", "fours", "fives", "sixes", "sevens", "eights", "nines", "tens", "jacks", "queens", "kings",
+      "aces")
+
+
+def short_words(rank) -> str:
+    """evaluate.describe() without kickers, for the larger text sizes: 'pair of aces', 'kings full of nines'."""
+    cat, r = rank[0], rank[1:]
+    if cat == 8:
+        return "royal flush" if r[0] == 12 else "straight flush"
+    if cat == 7:
+        return f"four {_P[r[0]]}"
+    if cat == 6:
+        return f"{_P[r[0]]} full of {_P[r[1]]}"
+    if cat in (5, 4):
+        return f"{'flush' if cat == 5 else 'straight'}, {_N[r[0]]} high"
+    if cat == 3:
+        return f"three {_P[r[0]]}"
+    if cat == 2:
+        return f"two pair, {_P[r[0]]} and {_P[r[1]]}"
+    if cat == 1:
+        return f"pair of {_P[r[0]]}"
+    return f"{_N[r[0]]} high"
+
+
+def tiny_words(rank) -> str:
+    """The shortest form, for the largest text sizes: at most 15 characters ('two pair, Q-7', 'kings full')."""
+    cat, r = rank[0], rank[1:]
+    if cat == 8:
+        return "royal flush" if r[0] == 12 else "straight flush"
+    if cat == 7:
+        return f"four {_P[r[0]]}"
+    if cat == 6:
+        return f"{_P[r[0]]} full"
+    if cat in (5, 4):
+        return f"{RANKS[r[0]]}-high {'flush' if cat == 5 else 'straight'}"
+    if cat == 3:
+        return f"three {_P[r[0]]}"
+    if cat == 2:
+        return f"two pair, {RANKS[r[0]]}-{RANKS[r[1]]}"
+    if cat == 1:
+        return f"pair of {_P[r[0]]}"
+    return f"{_N[r[0]]} high"
+
+
+# The You line ("You  Qh 7d  <words>  Pot 123,456") has room for this many characters of words at text sizes
+# 0 and 1, with a six-figure pot (test_table_fit checks the worst case). Larger sizes always get tiny_words().
+WORDS_ROOM = (26, 22)
+
+
+def hand_words(view) -> tuple[str, str, str, str]:
+    """Your best hand so far in words, one string per text size (prefs size 0..3): evaluate.describe() when it
+    fits, else without the kicker (short_words), else tiny_words. Before the flop, "pocket pair" for a pair and
+    nothing otherwise; nothing once you've folded."""
+    hole = view["hole"][HERO]
+    if not hole or view["folded"][HERO]:
+        return ("",) * 4
+    if not view["board"]:
+        return ("pocket pair" if hole[0] >> 2 == hole[1] >> 2 else "",) * 4
+    rank = evaluate.rank7(list(hole) + list(view["board"]))
+    full, short, tiny = evaluate.describe(rank), short_words(rank), tiny_words(rank)
+    z0 = full if len(full) <= WORDS_ROOM[0] else short
+    z1 = next(w for w in (full, short, tiny) if len(w) <= WORDS_ROOM[1] or w is tiny)
+    return z0, z1, tiny, tiny
 
 
 ACTION_WORDS = {"fold": "folded", "check": "checked", "call": "called", "bet": "bet", "raise": "raised to"}
@@ -211,8 +353,8 @@ def table_context(g, h) -> dict:
     view = engine.public_view(h, HERO)
     return dict(g=g, view=view, deck_no=g["hash"] if not h.finished else shown_hash(g),
                 rows=seat_rows(g, view), raises=raise_buttons(view),
-                board=cards_text(view["board"]), mine=cards_text(view["hole"][HERO] or []),
-                results=awards(g, view) if h.finished else [], notes=g["notes"],
+                board=cards_text(view["board"]), mine=cards_text(view["hole"][HERO] or []), desc=hand_words(view),
+                results=result_lines(g, view) if h.finished else [], notes=g["notes"],
                 more_notes=max(g.get("skipped", 0) - len(g["notes"]), 0), blinds=(view["sb"], view["bb"]))
 
 
@@ -244,16 +386,16 @@ def rng():
     return random.Random(secrets.randbits(64))
 
 
-def autofold_pct(store, account_id) -> int:
+def autofold_style(store, account_id) -> str:
+    """Your auto-fold style key ("off", "nit", ...), shared by every table."""
     p = store.load_game(account_id, PREFS_KIND) or {}
-    v = p.get("autofold", 0)
-    return v if v in AUTOFOLD_STEPS else 0
+    return autofold_key(p.get("autofold", "off"))
 
 
-def set_autofold(store, account_id, pct) -> None:
-    if pct in AUTOFOLD_STEPS:
+def set_autofold(store, account_id, key) -> None:
+    if key in AUTOFOLD_KEYS:
         p = store.load_game(account_id, PREFS_KIND) or {}
-        p["autofold"] = pct
+        p["autofold"] = key
         store.save_game(account_id, PREFS_KIND, p)
 
 
