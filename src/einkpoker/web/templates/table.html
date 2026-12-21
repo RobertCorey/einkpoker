@@ -5,7 +5,7 @@
 {% block main %}
 <link rel="stylesheet" href="{{ static('table.css') }}">
 <div class="tbl" data-hand="{{ g.hand_no }}" data-seq="{{ view.seq }}"{% if cash %} data-stack="{{ cash.stack }}" data-buyin="{{ g.buyin }}"{% endif %}>
-<p class="info">Hand {{ g.hand_no }} · Blinds {{ chips(blinds[0]) }}/{{ chips(blinds[1]) }} · Deck #{{ g.hash }}</p>
+<p class="info">Hand {{ g.hand_no }} · Blinds {{ chips(blinds[0]) }}/{{ chips(blinds[1]) }} · Deck #{{ deck_no or " not shown" }}</p>
 {% if cash %}
 <p class="info">{{ cash.line }}{% if cash.topup %}<button class="lnk" type="submit" form="tu">{{ cash.topup }}</button>{% endif %}</p>
 {% endif %}

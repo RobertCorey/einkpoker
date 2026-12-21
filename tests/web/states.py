@@ -33,7 +33,7 @@ def _done(g, h, phase):
     g["hand"] = h.to_dict()
     g["phase"] = phase
     if h.finished:
-        g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"]}
+        g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"], "shown": g["hash"]}
         g["stacks"] = list(h.stacks)
     return g
 

@@ -25,7 +25,8 @@ def _table(stacks, button, deck, sb=25, bb=50):
 def _done(g, h, phase):
     g["hand"], g["phase"] = h.to_dict(), phase
     if h.finished:
-        g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"], "names": list(g["names"])}
+        g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"], "names": list(g["names"]),
+                     "shown": g["hash"]}
         g["stacks"] = list(h.stacks)
     return g
 

@@ -218,20 +218,94 @@ def test_random_play_to_the_end_pays_the_right_prize(client, seed):
     assert 'href="/play/buyin?seats=6"' in client.get("/play").text
 
 
-def test_deck_hash_is_revealed_and_checks_out(client):
-    start(client)
-    shown = saved(client)["hash"]
-    no = saved(client)["hand_no"]
-    r = client.get("/play")
-    while saved(client) and saved(client)["hand_no"] == no:
-        r = tap(client, r.text, lambda b: ("a", "fold") if ("a", "fold") in b else b[-1])
-    t = client.get("/play/last").text
+def last_hand_deck_check(c, base="/play"):
+    """(hand number, the Deck # it says was shown or None, the sha256 prefix of the revealed deck and salt)."""
+    t = c.get(f"{base}/last").text
+    no = int(re.search(r"<h1>Hand (\d+)", t).group(1))
     pages = int(re.search(r"page 1 of (\d+)", t).group(1))
-    t = client.get(f"/play/last?p={pages}").text
+    t = c.get(f"{base}/last?p={pages}").text
     deck = re.search(r'<p class="mono deck">([2-9TJQKA][cdhs](?: [2-9TJQKA][cdhs]){51})</p>', t).group(1)
     salt = re.findall(r'<p class="mono deck">([0-9a-f]{32})</p>', t)[0]
-    assert hashlib.sha256((deck + salt).encode()).hexdigest()[:8] == shown
-    assert f"<b>{shown}</b>" in t
+    full = hashlib.sha256((deck + salt).encode()).hexdigest()
+    assert f"<b>{full[:8]}</b>{full[8:]}" in t
+    m = re.search(r"the table showed <b>#([0-9a-f]{8})</b>", t)
+    if not m:
+        assert "Deck # not shown" in t
+    return no, m and m.group(1), full[:8]
+
+
+def check_deck_hashes(c, base, folds=60):
+    """Fold through many hands (auto-fold on, so some hands are dealt and finished inside one tap). Every table page
+    shows a Deck #; the last-hand page must compare against the # shown for that same hand, or say it wasn't shown."""
+    seen, outcomes = {}, set()
+    r = c.get(base)
+    for _ in range(folds):
+        m = re.search(r'data-hand="(\d+)"', r.text)
+        if not m:
+            break
+        shown = re.search(r"Deck #([0-9a-f]{8})", r.text)
+        if shown:  # a hand you only see finished (dealt and played out in one tap) shows "Deck # not shown"
+            seen[int(m.group(1))] = shown.group(1)
+        else:
+            assert "Deck # not shown" in r.text
+        r = tap(c, r.text, lambda b: ("a", "fold") if ("a", "fold") in b else b[-1]) if base == "/play" else \
+            c.post(_cash_fold(r.text)[0], data=_cash_fold(r.text)[1])
+        if "data-hand" not in r.text:
+            break
+        no, shown, actual = last_hand_deck_check(c, base)
+        if no in seen:
+            assert shown == seen[no] == actual, f"hand {no}: shown #{seen[no]}, page says #{shown}, deck #{actual}"
+            outcomes.add("shown")
+        else:
+            assert shown is None, f"hand {no} was never on a page, yet the deck check says #{shown} was shown"
+            outcomes.add("not shown")
+    return outcomes
+
+
+def _cash_fold(html):
+    m = re.search(r'<form method="post" action="(/cash/(?:act|next))">(.*?)</form>', html, re.S)
+    data = dict(re.findall(r'<input type="hidden" name="(\w+)" value="([^"]*)">', m.group(2)))
+    if m.group(1) == "/cash/act":
+        data["a"] = "fold"
+    return m.group(1), data
+
+
+def test_deck_hash_is_revealed_and_checks_out(client):
+    """Review fix (flaky in CI): hands dealt and finished inside one tap never showed their Deck #, and the check
+    used to compare the last hand's deck with whichever # was on screen before."""
+    client.get("/play/autofold")
+    client.post("/play/autofold", data={"csrf": csrf(client), "pct": "70"})
+    outcomes = set()
+    for _ in range(6):
+        start(client, 6, 100)
+        outcomes |= check_deck_hashes(client, "/play")
+        if outcomes == {"shown", "not shown"}:
+            break
+        store_of(client).delete_game(aid(client), game.KIND)
+    assert "shown" in outcomes
+
+
+def test_deck_check_for_a_hand_never_shown(client):
+    """Deterministic: the last hand was dealt and finished inside one tap, so the page says its # wasn't shown."""
+    client.get("/")
+    states.install(store_of(client), aid(client), states.STATES["showdown"]())
+    g = saved(client)
+    g["last"]["shown"] = None
+    store_of(client).save_game(aid(client), game.KIND, g)
+    no, shown, actual = last_hand_deck_check(client)
+    assert shown is None and no == g["last"]["no"]
+    g["last"]["shown"] = actual
+    store_of(client).save_game(aid(client), game.KIND, g)
+    assert last_hand_deck_check(client)[1] == actual
+
+
+def test_a_hand_dealt_and_finished_in_one_tap_is_marked_not_shown():
+    g = game.new_game(6, 100)
+    h = game.deal(g)
+    game.tv.mark_shown(g, h)  # saved mid-hand: the page shows hand 1's #
+    assert game.tv.shown_hash(g) == g["hash"]
+    h = game.deal(g)  # hand 2 dealt and (say) auto-folded before any page
+    assert game.tv.shown_hash(g) is None and h is not None
 
 
 def test_last_hand_pages_cover_the_whole_log(client):

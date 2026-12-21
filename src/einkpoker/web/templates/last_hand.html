@@ -10,7 +10,11 @@
 {% endfor %}
 </div>
 {% else %}
-<p class="small">Before this hand the table showed <b>#{{ full_hash[:8] }}</b>: the start of the sha256 of the deck (as text, in dealing order) followed by the salt. Check it with any sha256 tool.</p>
+{% if shown %}
+<p class="small">Before this hand the table showed <b>#{{ shown }}</b>: the start of the sha256 of the deck (as text, in dealing order) followed by the salt. Check it with any sha256 tool.</p>
+{% else %}
+<p class="small">Deck # not shown: this hand was dealt and finished between two of your taps. Below are its deck, salt and their sha256 (of the deck as text, in dealing order, followed by the salt).</p>
+{% endif %}
 <p class="dl">Deck</p>
 <p class="mono deck">{{ deck }}</p>
 <p class="dl">Salt</p>

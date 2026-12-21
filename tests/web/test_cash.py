@@ -498,3 +498,22 @@ def test_history_pages_count_wrapped_rows():
     assert tableview.paginate([short] * 30, 0) == [[short] * 15, [short] * 15]
     pages = tableview.paginate([long_] * 12, 3)  # each wraps to two rows at the largest size
     assert all(len(p) <= 5 for p in pages) and sum(len(p) for p in pages) == 12
+
+
+def test_deck_hash_on_the_cash_table_is_checked_against_the_same_hand(client):
+    """As on the sit-and-go: the last-hand deck check names the # shown for that hand, or says it wasn't shown."""
+    from test_game import check_deck_hashes
+    client.get("/cash/options")
+    client.post("/cash/options", data={"csrf": csrf(client), "pct": "70", "topup": "1"})
+    sit(client)
+    assert "shown" in check_deck_hashes(client, "/cash")
+
+
+def test_feedback_snapshot_shows_the_cash_table(client):
+    from einkpoker.web import feedback
+    sit(client)
+    g = saved(client)
+    snap = feedback.table_snapshot(cash.KIND, g)
+    h = engine.Hand.from_dict(g["hand"])
+    assert snap["hand_no"] == g["hand_no"] and snap["seq"] == h.seq == g["seq"] and snap["hero"] == HERO
+    assert feedback.table_snapshot(cash.STATS_KIND, store_of(client).load_game(aid(client), cash.STATS_KIND)) is None

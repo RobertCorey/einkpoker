@@ -50,6 +50,20 @@ def new_hand(g, stacks, button, sb, bb):
     return engine.new_hand(stacks, button, sb, bb, deck)
 
 
+def mark_shown(g, h) -> None:
+    """Call when saving: the saved hand is the one the next page shows. If it's still being played, its Deck # is
+    on screen before the cards are out, which is what makes the deck check mean something."""
+    if not h.finished:
+        g["shown_no"] = g["hand_no"]
+
+
+def shown_hash(g) -> str | None:
+    """The Deck # the table showed while the current hand was being played, or None if it was dealt and finished
+    between two pages (auto-folded, dealt on after a fold, or played out after you were all in) and so never shown
+    in time."""
+    return g["hash"] if g.get("shown_no") == g["hand_no"] else None
+
+
 def autofolds(cards, pct: int) -> bool:
     """True for the worst `pct` percent of starting hands (Chen percentile, as the bots use)."""
     return pct > 0 and ranges.pct(cards[0], cards[1]) > 1 - pct / 100
@@ -195,7 +209,8 @@ def history_lines(g, view) -> list[str]:
 def table_context(g, h) -> dict:
     """What table.html needs for the hand being played (or just finished)."""
     view = engine.public_view(h, HERO)
-    return dict(g=g, view=view, rows=seat_rows(g, view), raises=raise_buttons(view),
+    return dict(g=g, view=view, deck_no=g["hash"] if not h.finished else shown_hash(g),
+                rows=seat_rows(g, view), raises=raise_buttons(view),
                 board=cards_text(view["board"]), mine=cards_text(view["hole"][HERO] or []),
                 results=awards(g, view) if h.finished else [], notes=g["notes"],
                 more_notes=max(g.get("skipped", 0) - len(g["notes"]), 0), blinds=(view["sb"], view["bb"]))
@@ -279,4 +294,4 @@ def last_hand_page(request, account, g, base: str, back: str, back_label: str):
     p = min(max(to_int(request.query_params.get("p"), 1), 1), len(pages))
     return render(request, "last_hand.html", account=account, no=last["no"], lines=pages[p - 1], page=p,
                   pages=len(pages), back=back, back_label=back_label, base=base, deck=deck_text(h.deck),
-                  salt=last["salt"], full_hash=deck_hash(h.deck, last["salt"]))
+                  salt=last["salt"], full_hash=deck_hash(h.deck, last["salt"]), shown=last.get("shown"))

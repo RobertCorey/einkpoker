@@ -103,7 +103,9 @@ def new_table(n: int, sb: int, bb: int) -> dict:
         "button": r.randrange(n),
         "hand_no": 0,
         "hand": None,  # engine.Hand.to_dict() of the hand being played (or just finished)
-        "salt": None, "hash": None,
+        "hero": HERO,  # your seat (the feedback snapshot reads it)
+        "seq": 0,  # the action number of the hand being shown, for the feedback snapshot
+        "salt": None, "hash": None, "shown_no": 0,  # shown_no: the last hand whose Deck # was on a page
         "phase": "act",  # "act": your turn; "result": a hand you saw to showdown is over; "busted": no chips
         "notes": [], "skipped": 0, "autofolded": [],
         "last": None,  # {"no", "hand", "salt", "names"} of the last finished hand
@@ -129,7 +131,7 @@ def migrate(g: dict) -> dict:
     g.setdefault("leave_after", [None] * n)
     for k, v in (("button", 0), ("hand_no", 0), ("hand", None), ("salt", None), ("hash", None), ("phase", "act"),
                  ("skipped", 0), ("last", None), ("buyin", g["stacks"][HERO]), ("hands", 0), ("net", 0),
-                 ("house_net", 0), ("topup", False)):
+                 ("house_net", 0), ("topup", False), ("hero", HERO), ("seq", 0), ("shown_no", 0)):
         g.setdefault(k, v)
     g.setdefault("notes", [])
     g.setdefault("autofolded", [])
@@ -224,7 +226,8 @@ def book(g, h):
             g["bot_hands"][s] += 1
     g["hands"] += 1
     g["stacks"] = list(h.stacks)
-    g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"], "names": list(g["names"])}
+    g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"], "names": list(g["names"]),
+                 "shown": tv.shown_hash(g)}
 
 
 def style_map(g, h) -> dict:
@@ -313,7 +316,8 @@ def _wallet(store, account_id):
 
 
 def _save(store, account_id, g, h):
-    g["hand"] = h.to_dict()
+    g["hand"], g["seq"] = h.to_dict(), h.seq
+    tv.mark_shown(g, h)
     store.save_game(account_id, KIND, g)
     return tv.redirect("/cash")
 

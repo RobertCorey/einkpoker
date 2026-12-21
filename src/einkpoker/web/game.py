@@ -90,6 +90,7 @@ def new_game(n: int, buyin: int) -> dict:
         "hand": None,  # engine.Hand.to_dict() of the hand being played (or just finished)
         "salt": None,
         "hash": None,  # the first 8 hex chars of the deck hash, shown before the hand
+        "shown_no": 0,  # the last hand whose hash was on a page (hands dealt and done inside one tap never are)
         "phase": "act",  # "act": your turn; "result": a hand you saw to showdown is over, tap Next
         "notes": [],  # one-line summaries of the last two hands skipped since your last action
         "skipped": 0,  # how many were skipped
@@ -114,6 +115,7 @@ def migrate(g: dict) -> dict:
     g.setdefault("hand", None)
     g.setdefault("salt", None)
     g.setdefault("hash", None)
+    g.setdefault("shown_no", 0)
     g.setdefault("phase", "act")
     g.setdefault("notes", [])
     g.setdefault("skipped", 0)
@@ -143,7 +145,7 @@ def _finish_hand(g, h) -> bool:
     """Book a finished hand. Returns True when the sit-and-go is over for you."""
     bots.observe(g["memory"], h)
     g["stacks"] = list(h.stacks)
-    g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"]}
+    g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"], "shown": tv.shown_hash(g)}
     for s in range(g["n"]):
         if h.start_stacks[s] > 0 and h.stacks[s] == 0:
             g["busted"].append([s, g["hand_no"], h.start_stacks[s]])
@@ -280,6 +282,7 @@ def start(request, form):
 def _save(store, account_id, g, h, over):
     """Save the game (inside the caller's transaction) and redirect to where it now stands."""
     g["hand"] = h.to_dict()
+    tv.mark_shown(g, h)
     if not over:
         store.save_game(account_id, KIND, g)
         return _home_redirect()
