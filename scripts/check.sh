@@ -25,7 +25,7 @@ marker=(-m "not slow"); [[ $SLOW == 1 ]] && marker=(-m "slow or not slow")
 if ! .venv/bin/python -m pytest "${marker[@]}" -p no:cacheprovider -q >"$log" 2>&1; then
   tail -n 60 "$log"; fails+=("pytest")
 else
-  tail -n 1 "$log"
+  grep -E '^[0-9]+ (passed|failed)|passed|skipped' "$log" | tail -n 1
 fi
 
 # The engine must stay pure: no web, db, time or global random imports inside src/einkpoker/poker/.
