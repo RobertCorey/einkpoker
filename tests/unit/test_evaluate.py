@@ -80,7 +80,7 @@ def test_two_trips_make_a_full_house_and_three_pairs_use_best_kicker():
     ("9h 8h 7h 6h 5h 2c 3d", "straight flush, nine high"),
     ("9c 9d 9h 9s 2c 3d Kh", "four nines, king kicker"),
     ("9c 9d 9h Ks Kc 3d 4h", "full house, nines full of kings"),
-    ("Ah 9h 7h 4h 2h Kc Qd", "flush, ace high"),
+    ("Ah 9h 7h 4h 2h Kc Qd", "flush, A-9-7-4-2"),
     ("Ac 2d 3h 4s 5c Kd Qh", "straight, five high"),
     ("6c 6d 6h Ks 2c 3d 9h", "three sixes, king kicker"),
     ("9c 9d Kh Ks 2c 3d 7h", "two pair, kings and nines, seven kicker"),

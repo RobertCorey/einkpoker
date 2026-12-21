@@ -11,9 +11,18 @@ Betting model, per street:
   So a short all-in doesn't reopen the betting, but several short all-ins that add up to a full raise do.
 - A seat still has to act while it is in, not all in, and either hasn't acted or is behind `cur`. When it is the
   only one left who isn't all in, it only has to act while it owes chips to someone still in the hand.
+- Minimum raise after a short opening all-in: if the first bet of a street (or a short big blind preflop) is an all-in
+  for less than the big blind, `cur` becomes that amount but `min_inc` stays the big blind, so the least raise is to
+  that amount plus a big blind (big blind 20, all-in bet of 15: next raise at least to 35; calling is 15). A player
+  who checked before that short bet only faces less than a full bet, so the betting is not reopened for them: they
+  may call or fold but not raise, unless later raises add up to a full raise over their check.
 
-`Hand.log` events (plain dicts, cards as text). "deal" holds every seat's hole cards, so a history page must hide
-other players' cards unless they appear in a "show" event:
+Seat order: the "effective button" is the button, except heads-up, where it is the small blind (the small blind is
+the button heads-up, even when the real button sits on a busted seat). Dealing starts with the first live seat after
+the effective button, postflop action starts there too, and showdown order and odd chips go clockwise from it.
+
+`Hand.log` events (plain dicts, cards as text). "deal" holds every seat's hole cards, so anything shown to a player
+or a bot must come from `public_view(h, seat)`, which hides other players' cards unless they appear in a "show" event:
     {"type": "start", "button", "sb", "bb", "stacks", "sb_seat", "bb_seat"}
     {"type": "blind", "seat", "blind": "sb"|"bb", "amount", "all_in"}
     {"type": "deal", "seat", "cards": ["Ah", "Kd"]}
@@ -26,6 +35,8 @@ other players' cards unless they appear in a "show" event:
     {"type": "end", "stacks"}
 Other fields: `seq` counts actions (for stale-form checks), `won[s]` is what s collected from pots, `sb_seat` and
 `bb_seat` are the blinds, `committed[s]` is s's total in the pot.
+
+Saved hands carry `"v": VERSION`. `from_dict()` accepts older or partial dicts and fills missing fields with defaults.
 """
 import copy
 from typing import NamedTuple
@@ -34,6 +45,7 @@ from .cards import fmt
 from .evaluate import category, describe, rank7
 
 STREETS = ("preflop", "flop", "turn", "river", "showdown")
+VERSION = 1
 
 
 class IllegalAction(ValueError):
@@ -65,10 +77,15 @@ class Hand:
         return sum(self.committed)
 
     def to_dict(self):
-        return copy.deepcopy({f: getattr(self, f) for f in _FIELDS})
+        d = copy.deepcopy({f: getattr(self, f) for f in _FIELDS})
+        d["v"] = VERSION
+        return d
 
     @classmethod
     def from_dict(cls, d):
+        """Restore a Hand saved by to_dict(). Older saves (no "v", or missing fields) get defaults for what's missing.
+        Raises ValueError (not KeyError) if the dict can't be a saved hand or is from a newer version."""
+        d = _migrate(d)
         h = cls.__new__(cls)
         for f in _FIELDS:
             setattr(h, f, copy.deepcopy(d[f]))
@@ -81,11 +98,43 @@ class Hand:
         return f"<Hand {self.street} to_act={self.to_act} stacks={self.stacks} finished={self.finished}>"
 
 
+def _migrate(d):
+    if not isinstance(d, dict) or not isinstance(d.get("stacks"), list):
+        raise ValueError("not a saved hand: no stacks")
+    v = d.get("v", 0)
+    if not isinstance(v, int) or v > VERSION:
+        raise ValueError(f"saved hand version {v!r} is newer than this engine ({VERSION})")
+    d = dict(d)
+    d.pop("v", None)
+    n = d.get("n", len(d["stacks"]))
+    start = next((e for e in d.get("log", []) if isinstance(e, dict) and e.get("type") == "start"), {})
+    bb = d.get("bb", start.get("bb", 0))
+    defaults = {
+        "n": n, "button": start.get("button", 0), "sb": start.get("sb", 0), "bb": bb,
+        "sb_seat": start.get("sb_seat"), "bb_seat": start.get("bb_seat"),
+        "start_stacks": start.get("stacks", list(d["stacks"])),
+        "in_hand": [x > 0 for x in start.get("stacks", d["stacks"])],
+        "folded": [False] * n, "hole": [None] * n, "board": [], "deck": [], "deck_pos": 0,
+        "street": "preflop", "to_act": None, "finished": False, "bet": [0] * n, "committed": [0] * n,
+        "acted": [False] * n, "acted_at": [0] * n, "cur": 0, "min_inc": bb, "won": [0] * n, "final_pots": None,
+        "seq": 0, "log": [],
+    }
+    for f in _FIELDS:
+        if f not in d:
+            d[f] = defaults[f]
+    return d
+
+
 # ---------- seats ----------
 
 def _live_after(h, seat, live):
     """Seats in `live` clockwise after `seat` (not including it), one full lap."""
     return [(seat + i) % h.n for i in range(1, h.n + 1) if (seat + i) % h.n in live]
+
+
+def _eff_button(h):
+    """The button for seat order: heads-up it is the small blind, even when the real button is on a busted seat."""
+    return h.sb_seat if sum(h.in_hand) == 2 else h.button
 
 
 def _active(h, s):
@@ -189,6 +238,7 @@ def new_hand(stacks, button, sb, bb, deck):
         h.bb_seat = order[0] if h.sb_seat == button else order[1]
     else:
         h.sb_seat, h.bb_seat = order[0], order[1]
+    order = _live_after(h, _eff_button(h), live)  # deal order: heads-up the big blind gets the first card
 
     h.log.append({"type": "start", "button": button, "sb": sb, "bb": bb, "stacks": list(stacks),
                   "sb_seat": h.sb_seat, "bb_seat": h.bb_seat})
@@ -319,7 +369,7 @@ def _close_street(h):
         h.acted_at = [0] * h.n
         h.cur = 0
         h.min_inc = h.bb
-        h.to_act = _next_to_act(h, h.button)
+        h.to_act = _next_to_act(h, _eff_button(h))
         if h.to_act is not None:
             return
 
@@ -358,7 +408,8 @@ def _pots(h):
 
 
 def _clockwise_from_button(h, seats):
-    return sorted(seats, key=lambda s: (s - h.button - 1) % h.n)
+    b = _eff_button(h)
+    return sorted(seats, key=lambda s: (s - b - 1) % h.n)
 
 
 def _settle(h, showdown):
@@ -389,3 +440,31 @@ def _settle(h, showdown):
                       "hand": hand})
     h.finished = True
     h.log.append({"type": "end", "stacks": list(h.stacks)})
+
+
+# ---------- what one seat may see ----------
+
+def public_view(h, seat):
+    """A JSON-ready dict of what `seat` may know (seat=None: a spectator). Bots and the web layer use only this.
+
+    No deck. `hole[s]` is s's cards (ints) only for `seat` itself and for seats that showed at showdown, else None.
+    The log is the same as `h.log` except that other seats' "deal" events have `"cards": None` unless they showed.
+    `legal` is legal(h) as a dict when it is `seat`'s turn, else None. `pots` is h.pots().
+    """
+    shown = {e["seat"] for e in h.log if e["type"] == "show"}
+    see = shown | ({seat} if seat is not None else set())
+    log = []
+    for e in h.log:
+        if e["type"] == "deal" and e["seat"] not in see:
+            e = dict(e, cards=None)
+        log.append(copy.deepcopy(e))
+    lg = legal(h)._asdict() if seat is not None and h.to_act == seat and not h.finished else None
+    return {
+        "v": VERSION, "seat": seat, "n": h.n, "button": h.button, "sb": h.sb, "bb": h.bb,
+        "sb_seat": h.sb_seat, "bb_seat": h.bb_seat, "street": h.street, "to_act": h.to_act, "finished": h.finished,
+        "seq": h.seq, "start_stacks": list(h.start_stacks), "stacks": list(h.stacks), "in_hand": list(h.in_hand),
+        "folded": list(h.folded), "bet": list(h.bet), "committed": list(h.committed), "acted": list(h.acted),
+        "acted_at": list(h.acted_at), "cur": h.cur, "min_inc": h.min_inc, "won": list(h.won),
+        "board": list(h.board), "hole": [list(c) if c is not None and s in see else None for s, c in enumerate(h.hole)],
+        "pots": h.pots(), "pot_total": h.pot_total(), "legal": lg, "log": log,
+    }
