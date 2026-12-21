@@ -22,7 +22,7 @@ fi
 
 export REQUIRE_BROWSER=1  # browser tests fail, not skip, when Chromium or the stand-in font is missing
 marker=(-m "not slow"); [[ $SLOW == 1 ]] && marker=(-m "slow or not slow")
-if ! .venv/bin/python -m pytest "${marker[@]}" -p no:cacheprovider -q >"$log" 2>&1; then
+if ! .venv/bin/python -m pytest "${marker[@]}" -p no:cacheprovider >"$log" 2>&1; then
   tail -n 60 "$log"; fails+=("pytest")
 else
   grep -E '^[0-9]+ (passed|failed)|passed|skipped' "$log" | tail -n 1
