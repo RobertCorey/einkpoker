@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Settings · Einkpoker{% endblock %}
+{% block main %}
+<h1>Settings</h1>
+<form id="settings" method="post" action="/settings" data-autosubmit>
+{{ csrf_field }}
+<p class="lbl">Screen</p>
+<div class="chips">
+<label class="chip"><input type="radio" name="night" value="0"{% if not prefs.night %} checked{% endif %}><span>Day</span></label>
+<label class="chip"><input type="radio" name="night" value="1"{% if prefs.night %} checked{% endif %}><span>Night</span></label>
+</div>
+<p class="lbl">Text size</p>
+<div class="chips">
+{% for label, z in sizes %}
+<label class="chip"><input type="radio" name="size" value="{{ loop.index0 }}"{% if prefs.size == loop.index0 %} checked{% endif %}><span>{{ label }}</span></label>
+{% endfor %}
+</div>
+</form>
+<p class="small">These apply to this device only.</p>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/">Home</a><button class="btn pri" form="settings" type="submit">Save</button></div>
+{% endblock %}

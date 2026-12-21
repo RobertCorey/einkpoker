@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Profile · Einkpoker{% endblock %}
+{% block main %}
+<h1>Profile</h1>
+<p class="who">{{ account.name }}</p>
+<table class="kv">
+<tr><th>Bankroll</th><td>{{ chips(bankroll) }}</td></tr>
+<tr><th>Net won</th><td>{{ "+" if net_won > 0 else "" }}{{ chips(net_won) }}</td></tr>
+<tr><th>Playing since</th><td>{{ since }}</td></tr>
+</table>
+<p class="small">Net won counts only what you win and lose at the tables, not free chips.</p>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/settings">Settings</a><a class="btn pri" href="/">Home</a></div>
+{% endblock %}

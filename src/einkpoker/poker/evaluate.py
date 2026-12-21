@@ -13,6 +13,8 @@ Speed: each card maps to one int that packs a base-5 rank-count key (low 32 bits
 Summing those gives both at once. Results are memoised per rank multiset and per flush-suit bitmask, so the tables
 fill themselves (at most ~75k + 8k entries) and every repeat is a couple of dict lookups.
 """
+from .cards import RANKS
+
 
 CATEGORIES = ("high card", "pair", "two pair", "trips", "straight", "flush", "full house", "quads",
               "straight flush")
@@ -132,7 +134,8 @@ _PLURALS = ("twos", "threes", "fours", "fives", "sixes", "sevens", "eights", "ni
 
 
 def describe(rank):
-    """Plain English for hand histories, e.g. 'pair of nines, king kicker'."""
+    """Plain English for hand histories, e.g. 'pair of nines, king kicker'. Flushes list all five ranks
+    ('flush, A-J-9-6-3') so two flushes can be told apart."""
     cat, r = rank[0], rank[1:]
     n, p = _NAMES, _PLURALS
     if cat == 8:
@@ -142,7 +145,7 @@ def describe(rank):
     if cat == 6:
         return f"full house, {p[r[0]]} full of {p[r[1]]}"
     if cat == 5:
-        return f"flush, {n[r[0]]} high"
+        return "flush, " + "-".join(RANKS[x] for x in r)
     if cat == 4:
         return f"straight, {n[r[0]]} high"
     if cat == 3:

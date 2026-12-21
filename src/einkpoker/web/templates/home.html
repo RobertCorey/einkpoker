@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block main %}
+{% if account %}
+<p class="who">{{ account.name }}</p>
+<p class="big">{{ chips(bankroll) }} chips</p>
+{% endif %}
+<p>Texas hold'em against bots, one tap at a time.</p>
+<p class="small">Play money only: chips are free and worth nothing. <a href="/about">About</a></p>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/profile">Profile</a><a class="btn" href="/settings">Settings</a><a class="btn" href="/about">About</a></div>
+<div class="rt"><a class="btn pri wide" href="/play">Play</a></div>
+{% endblock %}
