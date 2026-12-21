@@ -72,10 +72,14 @@ def can_sit(bankroll: int, bb: int) -> bool:
 
 
 def default_stake(bankroll: int, max_bb_played: int = 0) -> tuple[int, int] | None:
-    """The highest stake you can afford, but no higher than 5/10 unless you've already sat higher."""
+    """Someone who has never sat at a cash table starts at the lowest stake (1/2: a new 2,500 bankroll is 12
+    buy-ins). After that: the highest stake you can afford, but no higher than 5/10 unless you've already sat
+    higher."""
     cap = max(NEW_PLAYER_MAX_BB, max_bb_played)
     ok = [s for s in STAKES if can_sit(bankroll, s[1]) and s[1] <= cap]
-    return ok[-1] if ok else None
+    if not ok:
+        return None
+    return ok[0] if max_bb_played <= 0 else ok[-1]
 
 
 # --- the table -----------------------------------------------------------------------------------------------------
