@@ -32,13 +32,13 @@ def _done(g, h, phase):
 
 
 def short_your_turn() -> dict:
-    """You're short (top-up offered), facing a bet and a raise on the flop, with notes about skipped hands."""
+    """You're short (top-up offered), facing a bet and callers on the flop, with notes about skipped hands. (Facing a
+    raise, 48bb would leave only All in: the sizes would leave less than half a pot behind.)"""
     deck = states._deck("Ah Kd 2c 3c 4c 5c 6c 7c 8c 9c Tc Jc Qh Qs Qd 9h 8h")
     g, h = _table([2400, 37500, 37500, 37500, 37500, 37500], 0, deck)
     while h.street == "preflop":
         engine.act(h, h.to_act, "call")
     engine.act(h, h.to_act, "raise", 300)
-    engine.act(h, h.to_act, "raise", 900)
     while h.to_act != 0:
         engine.act(h, h.to_act, "call")
     g["notes"], g["skipped"] = states.NOTES[-2:], 7
@@ -69,7 +69,20 @@ def busted() -> dict:
     return _done(g, h, "busted")
 
 
-STATES = {"cash-short": short_your_turn, "cash-showdown": showdown, "cash-busted": busted}
+def four_raises() -> dict:
+    """Six figures behind in a 4-bet pot, facing a flop bet: four raise buttons with the longest amounts."""
+    deck = states._deck("Ah Kd 2c 3c 4c 5c 6c 7c 8c 9c Tc Jc Qh Qs Qd 9h 8h")
+    g, h = _table([123456, 37500, 37500, 37500, 37500, 37500], 0, deck)
+    for k, to in [("fold", None)] * 3 + [("raise", 125), ("fold", None), ("raise", 500), ("raise", 1250),
+                                         ("call", None), ("raise", 3000)]:
+        engine.act(h, h.to_act, k, to)
+    assert h.to_act == 0 and h.street == "flop"
+    g["notes"], g["skipped"] = states.NOTES[-2:], 7
+    return _done(g, h, "act")
+
+
+STATES = {"cash-short": short_your_turn, "cash-four-raises": four_raises, "cash-showdown": showdown,
+          "cash-busted": busted}  # a finished hand last: the fit test reads its history next
 
 
 def install(store, account_id: int, g: dict):

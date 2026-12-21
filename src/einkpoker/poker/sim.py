@@ -35,16 +35,17 @@ def next_button(stacks, button):
     raise ValueError("nobody has chips")
 
 
-def bot_turns(h, seats_to_styles, rng, memory=None):
+def bot_turns(h, seats_to_styles, rng, memory=None, mode="sng"):
     """Act for bots until it is a non-bot's turn or the hand is over. Returns [(seat, kind, to), ...] taken.
 
     `seats_to_styles` maps seat -> style name for the bot seats. `memory` (optional, see bots.observe) lets the
     bots adapt to what players did in earlier hands; call bots.observe(memory, h) once each hand finishes.
+    `mode` is "sng" (the default) or "cash", passed to bots.decide.
     """
     done = []
     while not h.finished and h.to_act in seats_to_styles:
         s = h.to_act
-        kind, to = bots.decide(h, s, seats_to_styles[s], rng, memory)
+        kind, to = bots.decide(h, s, seats_to_styles[s], rng, memory, mode)
         act(h, s, kind, to)
         done.append((s, kind, to))
     return done

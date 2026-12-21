@@ -55,5 +55,10 @@ Plain dicts in order; cards as text. `h.log` itself holds every seat's hole card
 - `bots.decide(h, seat, style, rng, memory=None)`: `memory` is an optional JSON-ready dict per table (or per sit-and-go). Without it, bots don't adapt.
 - `bots.observe(memory, h)`: call once per finished hand. It reads only public action events from `h.log` (never hole cards), and tallies per-seat tendencies: preflop folds, shoves, fold-to-bet.
 - Each style has a `read` weight (0..1) for how much it trusts the memory; the boss trusts it fully.
-- `sim.bot_turns(h, seats_to_styles, rng, memory=None)` passes the memory through to every bot decision.
+- `sim.bot_turns(h, seats_to_styles, rng, memory=None, mode="sng")` passes the memory and the mode through to every bot decision.
+
+## Game mode (sit-and-go or cash)
+- `bots.decide(h, seat, style, rng, memory=None, mode="sng")`: `mode` is `"sng"` (the default) or `"cash"`; anything else raises `ValueError`.
+- `"sng"`: bots add a rough ICM premium (the style's `allin`, scaled up on the bubble) to the equity they want before calling off or shoving their stack, because busting costs more than the chips.
+- `"cash"`: no ICM premium; chips are worth their face value. The cash tables (`web/cash.py`) pass `mode="cash"` to `sim.bot_turns`; the sit-and-go and `sim.play_sng` use the default.
 - Persist the memory with the table's saved state, and migrate it with setdefault like any saved shape.

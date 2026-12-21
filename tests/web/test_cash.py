@@ -475,10 +475,11 @@ def test_session_line():
 
 
 def test_raise_options_interface():
-    view = {"cur": 4, "pot_total": 6}
-    legal = {"min_raise_to": 8, "max_raise_to": 400, "call_amount": 2}
+    h = engine.new_hand([400] * 6, 0, 2, 4, list(range(52)))  # 2/4, 100bb, UTG first in
+    view = engine.public_view(h, h.to_act)
+    legal = view["legal"]
     opts = betsizes.raise_options(view, legal, 4)
-    assert opts == [("All in", 400), ("Pot", 12), ("1/2 pot", 8)] or opts[0] == ("All in", 400)
+    assert opts == [("All in", 400), ("3bb", 12), ("2bb", 8), ("2.5bb", 10)]
     assert all(isinstance(lbl, str) and 8 <= to <= 400 for lbl, to in opts)
     assert len({to for _, to in opts}) == len(opts)
     assert betsizes.raise_options(view, None, 4) == []

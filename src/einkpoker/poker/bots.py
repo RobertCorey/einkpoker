@@ -1,6 +1,8 @@
 """Bots: one decision function, six styles as parameter dicts. Contract: docs/engine-api.md.
 
-`decide(h, seat, style, rng, memory=None) -> (kind, to)`.
+`decide(h, seat, style, rng, memory=None, mode="sng") -> (kind, to)`. `mode` is "sng" (a sit-and-go: busting costs
+more than the chips, so bots want extra equity before calling off their stack near the money) or "cash" (chips are
+chips: no tournament premium).
 
 What a bot may look at: its own hole cards (`h.hole[seat]`), the board, stacks, bets, pots, who has folded, the
 action events in `h.log`, and `memory`. It never reads other seats' hole cards, the deck, or the log's "deal"
@@ -256,9 +258,17 @@ def _check_or_fold(lg):
     return ("check", None) if lg.can_check else ("fold", None)
 
 
-def decide(h, seat, style, rng, memory=None):
-    """The bot's action for `seat` (which must be h.to_act): ('fold'|'check'|'call'|'raise', to or None)."""
+MODES = ("sng", "cash")
+
+
+def decide(h, seat, style, rng, memory=None, mode="sng"):
+    """The bot's action for `seat` (which must be h.to_act): ('fold'|'check'|'call'|'raise', to or None).
+    `mode`: "sng" or "cash" (no ICM premium)."""
     P = STYLES[style] if isinstance(style, str) else style
+    if mode not in MODES:
+        raise ValueError(f"unknown mode {mode!r}")
+    if mode == "cash":
+        P = dict(P, allin=0.0)  # the ICM premium scales with allin
     lg = legal(h)
     if h.to_act != seat or h.finished:
         raise ValueError("not this seat's turn")
@@ -277,7 +287,8 @@ _BUBBLE = {3: 1.0, 4: 1.0, 5: 0.7}
 
 
 def _icm_premium(h, seat, P):
-    """Extra equity wanted before risking our tournament: more with more players left, less when we cover."""
+    """Extra equity wanted before risking our tournament: more with more players left, less when we cover.
+    Sit-and-go only: decide() zeroes `allin` in cash mode, which makes this 0."""
     alive = sum(h.in_hand)
     if alive <= 2:
         return 0.0

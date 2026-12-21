@@ -173,7 +173,7 @@ def seat_rows(g, view) -> list[dict]:
 def raise_buttons(view) -> list[dict]:
     """The preset raises (betsizes.raise_options) as the template draws them."""
     word = betsizes.bet_word(view)
-    return [{"label": label, "to": to, "word": word}
+    return [{"label": label, "to": to, "word": word, "amount": betsizes.amount_text(view, label, to)}
             for label, to in betsizes.raise_options(view, view["legal"], view["bb"])]
 
 

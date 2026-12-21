@@ -53,6 +53,22 @@ def check(k, label):
     return nat
 
 
+ROW = ("() => Array.from(document.querySelectorAll('.rz')).map(b => { const r = b.getBoundingClientRect();"
+       " const t = document.createRange(); t.selectNodeContents(b.firstChild);"
+       " return {left: r.left, right: r.right, over: b.scrollWidth > b.clientWidth + 1,"
+       " size_lines: t.getClientRects().length, amt_lines: b.querySelector('.amt').getClientRects().length}; })")
+
+
+def check_raise_row(k, label, n):
+    """The raise row has `n` buttons, each on screen with its size and its amount on one line each."""
+    w, _ = SIZES[k.size]
+    row = k.page.evaluate(ROW)
+    assert len(row) == n, f"{label}: {len(row)} raise buttons"
+    for b in row:
+        assert 0 <= b["left"] and b["right"] <= w, f"{label}: raise button off screen {b}"
+        assert not b["over"] and b["size_lines"] == 1 and b["amt_lines"] == 1, f"{label}: raise button wraps {b}"
+
+
 def over_state():
     g = states.showdown_side_pots()
     g.update(place=2, prize=525, phase="over")
@@ -77,6 +93,8 @@ def test_table_screens_fit(server, player, k, size, night, zoom):
         states.install(store, aid, build())
         k.goto(server.url + "/play")
         nat = check(k, f"{tag} {which}")
+        if which == "four-raises":
+            check_raise_row(k, f"{tag} {which}", 4)
         TALLEST[(size, zoom)] = max(TALLEST.get((size, zoom), (0, "")), (nat, which))
         print(f"{tag} {which}: natural height {nat}")
         k.shot(f"table-{tag}-{which}")

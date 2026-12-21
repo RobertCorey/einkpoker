@@ -239,7 +239,7 @@ def advance(g, h, rng, autofold_pct: int, wallet: Wallet):
     Returns the hand to show (the one being played, or the one just finished)."""
     dealt = 0
     while True:
-        sim.bot_turns(h, style_map(g, h), rng, g["memory"])
+        sim.bot_turns(h, style_map(g, h), rng, g["memory"], mode="cash")
         if not h.finished:
             if h.to_act != HERO:  # pragma: no cover - the bot code must hand back only on our turn
                 raise RuntimeError(f"bots stopped on seat {h.to_act}")
@@ -272,7 +272,7 @@ def finish_for_leaving(g, h, rng):
         return h
     if h.to_act == HERO and not h.folded[HERO]:
         engine.act(h, HERO, "fold")
-    sim.bot_turns(h, style_map(g, h), rng, g["memory"])
+    sim.bot_turns(h, style_map(g, h), rng, g["memory"], mode="cash")
     if not h.finished:  # pragma: no cover - with you folded, only bots are left to act
         raise RuntimeError("hand did not finish")
     book(g, h)
