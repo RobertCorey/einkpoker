@@ -77,3 +77,8 @@ table.kv { border-collapse: collapse; margin: 0 0 12px; }
 .stakes tr.all th, .stakes tr.all td { font-weight: bold; border-top: 2px solid; }
 .trophies p { margin: 0 0 6px; }
 .z2 .zh, .z3 .zh { display: none; }
+/* Home: one short block for each way to play, the one you'd carry on with first. */
+.mode { border-left: 3px solid; padding-left: 12px; margin: 0 0 12px; }
+.mode .lbl { margin: 0; }
+.mode .small { margin: 0; }
+.z3 .big { margin-bottom: 8px; }

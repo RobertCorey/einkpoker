@@ -58,6 +58,18 @@ form.inl { display: inline; }
 .you .pot { float: none; }
 /* The top line's auto-fold link: "Auto-fold: Tight", "Fold: Tight" from text size 1 up, so the cash table's
    Last hand, Auto-fold and Leave fit beside the brand and Feedback. */
-.af .zs { display: none; }
-.z1 .af .zl, .z2 .af .zl, .z3 .af .zl { display: none; }
-.z1 .af .zs, .z2 .af .zs, .z3 .af .zs { display: inline; }
+.zs { display: none; }
+.z1 .zl, .z2 .zl, .z3 .zl { display: none; }
+.z1 .zs, .z2 .zs, .z3 .zs { display: inline; }
+
+/* The HUD: "24/18 (37)", VPIP/PFR and hands, after a player's name. The larger text sizes drop the hand count (it's on
+   the stats page). */
+.hu { font-size: 15px; font-weight: normal; margin-left: 8px; }
+.z2 .hn, .z3 .hn { display: none; }
+.hudt { width: 100%; }
+.hudt td { padding-left: 8px; }
+.hudt tr:first-child td, .hudt tr:first-child th { font-size: 18px; font-weight: normal; border-bottom: 2px solid; }
+.z2 .hudt, .z3 .hudt { font-size: 18px; }
+.z2 .hudt th, .z3 .hudt th { padding-right: 4px; }
+.z2 .hudt tr:first-child, .z3 .hudt tr:first-child { zoom: .9; }
+.z3 .hudt td { padding-left: 5px; }

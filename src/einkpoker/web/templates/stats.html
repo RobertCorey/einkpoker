@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Stats · Einkpoker{% endblock %}
+{% block main %}
+<link rel="stylesheet" href="{{ static('table.css') }}">
+<h1>Stats at this table</h1>
+<table class="kv hudt">
+<tr><th>Player</th><td>Hands</td><td>VPIP</td><td>PFR</td><td>3-bet</td><td>Agg</td></tr>
+{% for r in rows %}
+<tr><th>{{ r.name }}</th><td>{{ chips(r.hands) }}</td><td>{{ r.vpip }}</td><td>{{ r.pfr }}</td><td>{{ r.tb }}</td><td>{{ r.ag }}</td></tr>
+{% endfor %}
+</table>
+<p class="small">At the table, 24/18 (37) means VPIP 24, PFR 18, over 37 hands.</p>
+<p class="small zh"><b>VPIP</b>: plays the hand by choice. <b>PFR</b>: raises before the flop. <b>3-bet</b>: re-raises an opening raise. <b>Agg</b>: bets and raises for each call after the flop. A new player in a seat starts from zero.</p>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn pri" href="{{ back }}">Table</a></div>
+{% endblock %}

@@ -181,11 +181,13 @@ def hidden_cards_ok(c):
     def each(html):
         g = saved(c)
         h = engine.Hand.from_dict(g["hand"])
-        shown = {e["seat"] for e in h.log if e["type"] == "show"}
         for s in range(1, g["n"]):
-            if h.hole[s] and s not in shown:
+            if h.hole[s]:  # nobody's cards while the hand runs, everybody's once it's over
                 a, b = fmt(h.hole[s][0]), fmt(h.hole[s][1])
-                assert f"{a} {b}" not in html and f"{b} {a}" not in html, "a bot's hidden cards are on the page"
+                if h.finished and 'class="seats"' in html:
+                    assert f"{a} {b}" in html, "a finished hand shows every player's cards"
+                elif not h.finished:
+                    assert f"{a} {b}" not in html and f"{b} {a}" not in html, "a bot's hidden cards are on the page"
         assert not re.search(r"[\u2660-\u2667]", html)
         assert "<select" not in html and not re.search(r'<input(?![^>]*type="(hidden|radio)")', html)
     return each
@@ -247,7 +249,7 @@ def check_deck_hashes(c, base, folds=60):
         if shown:  # a hand you only see finished (dealt and played out in one tap) shows "Deck # not shown"
             seen[int(m.group(1))] = shown.group(1)
         else:
-            assert "Deck # not shown" in r.text
+            assert "Deck #<" in r.text
         r = tap(c, r.text, lambda b: ("a", "fold") if ("a", "fold") in b else b[-1]) if base == "/play" else \
             c.post(_cash_fold(r.text)[0], data=_cash_fold(r.text)[1])
         if "data-hand" not in r.text:

@@ -8,6 +8,7 @@ Routes (all under /cash):
   POST /cash/topup     top up to 100 big blinds: now if you're busted, otherwise before the next hand
   POST /cash/leave     fold your hand if one is running, credit your chips behind (cash_out) and stand up
   GET  /cash/last      the last hand's history and deck check, as on the sit-and-go
+  GET  /cash/stats     everyone's stats at this table (hud.py)
   GET/POST /cash/options  auto top-up (auto-fold is on the table's top line: /play/autofold?back=/cash)
 
 Chips. Your buy-in and top-ups leave the ledger when you bring them and your stack comes back when you leave, so at
@@ -35,16 +36,16 @@ from starlette.routing import Route
 
 from einkpoker.poker import bots, engine, sim
 from einkpoker.store import InsufficientChips
-from einkpoker.web import career
+from einkpoker.web import career, hud
 from einkpoker.web import tableview as tv
 from einkpoker.web.accounts import require_account
 from einkpoker.web.game import apply_action
-from einkpoker.web.render import render
+from einkpoker.web.render import prefs, render
 from einkpoker.web.tableview import HERO
 
 KIND = "cash"  # the table you're seated at
 STATS_KIND = "cash_stats"  # {"autotopup", "max_bb", "sessions", "hands", "net", "house_net", "last"}
-VERSION = 1
+VERSION = 2  # 2: "hud"
 
 STAKES = ((1, 2), (2, 4), (5, 10), (10, 20), (25, 50))
 FORMATS = (6, 2)  # 6-max (the default) and heads-up
@@ -115,6 +116,7 @@ def new_table(n: int, sb: int, bb: int) -> dict:
         "notes": [], "skipped": 0, "autofolded": [],
         "last": None,  # {"no", "hand", "salt", "names"} of the last finished hand
         "memory": bots.new_memory(),
+        "hud": {},  # what you've seen the players do (hud.py)
         "buyin": buyin_of(bb),  # everything you've brought to this table, top-ups included
         "hands": 0,  # hands you've been dealt in
         "net": 0,  # your result at this table, hand by hand
@@ -141,6 +143,7 @@ def migrate(g: dict) -> dict:
     g.setdefault("notes", [])
     g.setdefault("autofolded", [])
     g.setdefault("memory", bots.new_memory())
+    g.setdefault("hud", {})
     g["v"] = VERSION
     return g
 
@@ -155,6 +158,7 @@ def _replace_bot(g, s, r, avoid=()):
     g["bot_hands"][s] = 0
     g["leave_after"][s] = _leave_after(r)
     g["memory"].pop(str(s), None)  # what the bots knew about the old player in this seat
+    g["hud"].pop(str(s), None)  # and what you did
 
 
 def bots_come_and_go(g, r=None) -> list[int]:
@@ -224,6 +228,7 @@ def book(g, h, auto: bool = False):
     (career.note_hand; `auto`: you didn't play it to the end yourself)."""
     career.note_hand(g, h, auto)
     bots.observe(g["memory"], h)
+    hud.observe(g["hud"], h)
     for s in range(g["n"]):
         d = h.stacks[s] - h.start_stacks[s]
         if s == HERO:
@@ -353,7 +358,7 @@ def lobby(request):
 
 def _table(request, acct, store, g):
     h = engine.Hand.from_dict(g["hand"])
-    ctx = tv.table_context(g, h)
+    ctx = tv.table_context(g, h, prefs(request)["size"], request.query_params.get("more") == "1")
     bank = store.bankroll(acct.id)
     st = _stats(store, acct.id)
     behind = ctx["view"]["stacks"][HERO]
@@ -488,7 +493,12 @@ def leave(request, form):
 def last_hand(request):
     acct = require_account(request)
     g = _load(_store(request), acct.id)
-    return tv.last_hand_page(request, acct, g, "/cash", "/cash", "Table" if g else "Lobby")
+    return tv.last_hand_page(request, acct, g, "/cash", "/cash", "Table" if g else "Cash games")
+
+
+def stats(request):
+    acct = require_account(request)
+    return tv.stats_page(request, acct, _load(_store(request), acct.id), "/cash")
 
 
 def options(request):
@@ -519,6 +529,7 @@ routes = [
     Route("/cash/topup", topup, methods=["POST"]),
     Route("/cash/leave", leave, methods=["POST"]),
     Route("/cash/last", last_hand),
+    Route("/cash/stats", stats),
     Route("/cash/options", options, methods=["GET"]),
     Route("/cash/options", options_set, methods=["POST"]),
 ]

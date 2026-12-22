@@ -177,6 +177,21 @@ Why these defaults:
 - Turn and river: 75% is the workhorse, and 150% is the nut-advantage overbet. 33% stays for thin value, blockers and probes.
 - Facing bets: 3x is the reflex, and Pot is the big option for small bets.
 
+**Extra sizes (rob, 2026-12-22: "more bet size options").** The table above is now the *short* row: All in and the three likeliest presets, used at the two larger text sizes, where a More button shows the rest. Otherwise up to seven presets show, in two rows of four, still in size order with the smallest at the bottom right. The extras, in priority order after the slots above:
+
+| Situation | Extras |
+|---|---|
+| Unopened, effbb >= 40 | 4bb (SB: 2bb), 3.5bb, 5bb |
+| Unopened, 20-40 / 10-20 | 3bb (SB: 2bb), 4bb / 2.5bb, 3bb |
+| Facing limpers | iso + 2bb, iso - 1bb, iso + 4bb; below 20bb iso + 1bb |
+| Facing an open | 5x, 2.5x, 3.5x; at 25bb or less 2.5x and 3x |
+| Facing a 3-bet / 4-bet | 3x, Pot (at 50bb or less just 2.2x) / 2.2x |
+| Flop, first to bet | 50%, 150%, 25%, 200% |
+| Turn and river, first to bet | 50%, Pot, 200%, 25% |
+| Facing a bet / a raise | 4x, 2x, 5x / 3x, 2.5x |
+
+The rules in 4.3 still apply, so short stacks still see few buttons. Preflop near-duplicates are now also dropped within 8%.
+
 ### 4.3 Clamping, dropping and de-duplicating
 
 Process presets in priority order: slot 4, then 3, then 2.

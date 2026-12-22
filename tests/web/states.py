@@ -22,6 +22,8 @@ def _game(n: int, stacks, button: int, deck, hand_no: int = 31) -> tuple[dict, e
     g = game.new_game(n, 250)
     g["names"] = [None] + [LONG] * (n - 1)
     g["hand_no"] = hand_no
+    g["hud"] = {str(s): {"hands": 1234, "vpip": 1234, "pfr": 1234, "tb_can": 500, "tb": 500, "aggr": 999, "calls": 9}
+                for s in range(n)}
     g["button"] = button
     g["salt"] = "00" * 16
     g["hash"] = game.deck_hash(deck, g["salt"])[:8]

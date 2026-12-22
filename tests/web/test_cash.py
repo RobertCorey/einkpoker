@@ -235,11 +235,10 @@ def test_ledger_balances_over_many_hands(client, seed, seats):
         h = engine.Hand.from_dict(g["hand"])
         assert attr(r.text, "data-stack") == h.stacks[HERO] and attr(r.text, "data-buyin") == g["buyin"]
         assert pri_count(r.text) == 1 and 'class="lnk leave"' in r.text
-        shown = {e["seat"] for e in h.log if e["type"] == "show"}
         for s in range(1, g["n"]):
-            if h.hole[s] and s not in shown:
+            if h.hole[s]:  # nobody's cards while the hand runs, everybody's once it's over
                 a, b = fmt(h.hole[s][0]), fmt(h.hole[s][1])
-                assert f"{a} {b}" not in r.text, "a bot's hidden cards are on the page"
+                assert (f"{a} {b}" in r.text) == h.finished, "bots' cards show exactly when the hand is over"
         if g["phase"] == "act":
             _, buttons = forms(r.text)
             assert ("/cash/act", "a", "fold") in [b[:3] for b in buttons], "Fold is offered on every turn"
@@ -498,7 +497,7 @@ def test_raise_options_interface():
     view = engine.public_view(h, h.to_act)
     legal = view["legal"]
     opts = betsizes.raise_options(view, legal, 4)
-    assert opts == [("All in", 400), ("3bb", 12), ("2.5bb", 10), ("2bb", 8)]
+    assert opts == [("All in", 400), ("5bb", 20), ("4bb", 16), ("3.5bb", 14), ("3bb", 12), ("2.5bb", 10), ("2bb", 8)]
     assert all(isinstance(lbl, str) and 8 <= to <= 400 for lbl, to in opts)
     assert len({to for _, to in opts}) == len(opts)
     assert betsizes.raise_options(view, None, 4) == []
