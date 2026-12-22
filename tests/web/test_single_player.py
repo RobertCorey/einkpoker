@@ -150,9 +150,7 @@ def test_home_after_leaving_the_cash_table(client):
 def test_home_with_two_running_tables_resumes_the_last_played(client):
     store, aid = install(client, states.your_turn_flop)
     cash_states.install(store, aid, cash_states.short_your_turn())
-    for kind, want in ((game.KIND, "/play"), (cash.KIND, "/cash")):
-        store.conn.execute("UPDATE saved_games SET updated_at = updated_at + 60 WHERE account_id=? AND kind=?",
-                           (aid, kind))
-        store.conn.execute("UPDATE saved_games SET updated_at = updated_at - 30 WHERE account_id=? AND kind<>?",
-                           (aid, kind))
+    for step, (kind, want) in enumerate(((game.KIND, "/play"), (cash.KIND, "/cash")), 1):
+        store.conn.execute("UPDATE saved_games SET updated_at = updated_at + ? WHERE account_id=? AND kind=?",
+                           (600 * step, aid, kind))
         assert pri(client.get("/").text)[0] == want
