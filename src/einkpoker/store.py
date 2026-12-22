@@ -433,11 +433,6 @@ class Store:
         return [r[0] for r in self.conn.execute("SELECT kind FROM saved_games WHERE account_id=? ORDER BY kind",
                                                 (account_id,))]
 
-    def game_times(self, account_id: int) -> dict[str, int]:
-        """When each kind of saved game was last saved."""
-        return {r["kind"]: r["updated_at"] for r in self.conn.execute(
-            "SELECT kind, updated_at FROM saved_games WHERE account_id=?", (account_id,))}
-
     def delete_game(self, account_id: int, kind: str) -> None:
         self.conn.execute("DELETE FROM saved_games WHERE account_id=? AND kind=?", (account_id, kind))
 

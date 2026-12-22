@@ -21,8 +21,8 @@ from einkpoker.web.security import ip_bucket, is_secure
 # beacon never create one: render() looks the visitor up without creating.
 def home(request):
     acct = current_account(request)
-    modes, new = home_modes(request.app.state.store, acct.id if acct else None)
-    return render(request, "home.html", account=acct, modes=modes, new=new,
+    sng, cash, new = home_modes(request.app.state.store, acct.id if acct else None)
+    return render(request, "home.html", account=acct, sng=sng, cash=cash, new=new,
                   career=career.summary(request.app.state.store, acct.id) if acct else None)
 
 

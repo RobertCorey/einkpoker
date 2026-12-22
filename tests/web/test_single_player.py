@@ -125,16 +125,21 @@ def pri(html):
     return re.search(r'<a class="btn pri wide" href="([^"]+)">([^<]+)</a>', html).groups()
 
 
+def beside(html):
+    return re.search(r'<a class="btn" href="/cash">([^<]+)</a>', html).group(1)
+
+
 def test_home_for_a_newcomer(client):
     t = client.get("/").text
-    assert "Single-player" in t and "All other players are bots" in t and "data-mode" not in t
-    assert pri(t) == ("/play", "Play")
+    assert "Single-player" in t and "All other players are bots" in t and 'class="mode"' not in t
+    assert pri(t) == ("/play", "Play") and beside(t) == "Cash game"
 
 
-def test_home_resumes_the_running_table(client):
+def test_home_offers_to_resume_the_cash_table(client):
     install(client, cash_states.short_your_turn, cash_states)
     t = client.get("/").text
-    assert pri(t) == ("/cash", "Resume cash game") and "Cash game, 25/50" in t and "Single-player" not in t
+    assert beside(t) == "Resume cash" and "Cash game, 25/50" in t and "Single-player" not in t
+    assert pri(t) == ("/play", "Sit and go")  # the main button always starts or resumes a sit-and-go
 
 
 def test_home_after_leaving_the_cash_table(client):
@@ -143,14 +148,4 @@ def test_home_after_leaving_the_cash_table(client):
     store.delete_game(aid, game.KIND)
     store.save_game(aid, cash.STATS_KIND, {"last": {"stake": "2/4", "line": "12 hands · +40 (+10 bb)", "out": 440}})
     t = client.get("/").text
-    assert pri(t) == ("/play", "Sit and go") and "Last time, 2/4: 12 hands" in t
-    assert '<a class="btn" href="/cash">Cash game</a>' in t
-
-
-def test_home_with_two_running_tables_resumes_the_last_played(client):
-    store, aid = install(client, states.your_turn_flop)
-    cash_states.install(store, aid, cash_states.short_your_turn())
-    for step, (kind, want) in enumerate(((game.KIND, "/play"), (cash.KIND, "/cash")), 1):
-        store.conn.execute("UPDATE saved_games SET updated_at = updated_at + ? WHERE account_id=? AND kind=?",
-                           (600 * step, aid, kind))
-        assert pri(client.get("/").text)[0] == want
+    assert pri(t) == ("/play", "Sit and go") and beside(t) == "Cash game" and "Last time, 2/4: 12 hands" in t

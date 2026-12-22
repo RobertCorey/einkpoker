@@ -56,7 +56,7 @@ rob, 2026-12-22: "pivot to single player experience". The plan for slow tables b
 - **Abuse limits:** guest creation rate-limited per IP. One account per email.
 
 ## 7. Screens (each fits 618x716)
-Home (your bankroll, the table you're sitting at as the main button, otherwise a sit-and-go, with the other game beside it, hand of the day) · Pick format · Pick stake · **Table** · Hand result · Last hand / My hands · Profile (level, titles, trophies, net won) · Table stats · Link device · Settings (auto-fold %, text size, night mode) · About / FAQ / rules (the chips notice).
+Home (your bankroll, where each game stands, a sit-and-go as the main button, and "Cash game" or "Resume cash" beside it, hand of the day) · Pick format · Pick stake · **Table** · Hand result · Last hand / My hands · Profile (level, titles, trophies, net won) · Table stats · Link device · Settings (auto-fold %, text size, night mode) · About / FAQ / rules (the chips notice).
 
 The table screen: seats as compact text rows (name, stack, last action, labelled bots), the board and your cards as letters (`Ah Kd`, rob's choice), pot, and a two-row button block at the right edge with the default action bottom-right. Each choice is made on a screen of its own, with no menus layered over the table.
 

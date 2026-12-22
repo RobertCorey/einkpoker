@@ -1,8 +1,8 @@
-"""What the landing page offers: your cash game and your sit-and-go, the one you'd carry on with first.
+"""What the landing page offers: your sit-and-go and your cash game, and where each one stands.
 
-A table you're sitting at comes first (with two, the one you played last). Otherwise it's the sit-and-go: it's short,
-costs a fixed buy-in and ends, and the acceptance tests rely on Home's main button reaching one. A cash game you've left
-is never the main button: broke, you'd go round between Home and a lobby you can't afford."""
+The main button is always the sit-and-go, running or new: it's short, costs a fixed buy-in and ends, and the acceptance
+tests rely on Home's main button reaching the end of one. The cash game is the button beside it, "Resume cash" while you
+have a table."""
 from __future__ import annotations
 
 from einkpoker.web import cash, game
@@ -16,7 +16,7 @@ def _cash(store, account_id) -> dict:
         stack = g["stacks"][cash.HERO]
         return {"running": True, "title": f"Cash game, {cash.stake_name(g['sb'], g['bb'])}",
                 "line": f"{stack:,} chips at the table, hand {g['hand_no']:,}.",
-                "button": "Cash game"}
+                "button": "Resume cash"}
     last = (store.load_game(account_id, cash.STATS_KIND) or {}).get("last")
     line = f"Last time, {last['stake']}: {last['line']}." if last else "Blinds from 1/2. Get up whenever you like."
     return {"running": False, "title": "Cash game", "line": line, "button": "Cash game"}
@@ -37,17 +37,12 @@ def _sng(store, account_id) -> dict:
     return {"running": False, "title": "Sit and go", "line": line, "button": "Sit and go"}
 
 
-def modes(store, account_id: int | None) -> tuple[list[dict], bool]:
-    """([first, second], new): the two ways to play, best first, and whether you've never played either."""
-    blank = [{"kind": "sng", "url": "/play", "button": "Play", "running": False},
-             {"kind": "cash", "url": "/cash", "button": "Cash game", "running": False}]
-    if account_id is None:
-        return blank, True
-    at = store.game_times(account_id)
-    if not at.keys() & {cash.KIND, cash.STATS_KIND, game.KIND, game.DONE_KIND}:
-        return blank, True
-    c = dict(_cash(store, account_id), kind="cash", url="/cash",
-             at=max(at.get(cash.KIND, 0), at.get(cash.STATS_KIND, 0)))
-    s = dict(_sng(store, account_id), kind="sng", url="/play",
-             at=max(at.get(game.KIND, 0), at.get(game.DONE_KIND, 0)))
-    return sorted([s, c], key=lambda m: -m["at"] if m["running"] else 1), False
+def modes(store, account_id: int | None) -> tuple[dict, dict, bool]:
+    """(sit-and-go, cash, new): the two ways to play, and whether you've never played either."""
+    kinds = set(store.game_kinds(account_id)) if account_id is not None else set()
+    if not kinds & {cash.KIND, cash.STATS_KIND, game.KIND, game.DONE_KIND}:
+        return {"button": "Play"}, {"button": "Cash game"}, True
+    s, c = _sng(store, account_id), _cash(store, account_id)
+    if s["running"] and not c["running"]:  # with both running there's no room for two Resumes at the largest text size
+        s["button"] = "Resume sit and go"
+    return s, c, False

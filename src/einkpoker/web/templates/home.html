@@ -11,8 +11,8 @@
 <p class="big" data-bankroll="{{ bankroll }}">{{ chips(bankroll) }} chips</p>
 {% endif %}
 {% if not new %}
-{% for m in modes %}
-<div class="mode" data-mode="{{ m.kind }}"{% if m.running %} data-running{% endif %}>
+{% for m in ([cash, sng] if cash.running else [sng, cash]) %}
+<div class="mode"{% if m.running %} data-running{% endif %}>
 <p class="lbl">{{ m.title }}</p>
 <p class="small">{{ m.line }}</p>
 </div>
@@ -23,5 +23,5 @@
 {% block bar %}
 <div class="rt"><a class="btn" href="/profile">Profile</a><a class="btn" href="/settings">Settings</a><a class="btn" href="/rules">Rules</a></div>
 {% if career %}{% include "_offers.html" %}{% endif %}
-<div class="rt"><a class="btn" href="{{ modes[1].url }}">{{ modes[1].button }}</a><a class="btn pri wide" href="{{ modes[0].url }}">{{ ("Resume " ~ modes[0].button | lower) if modes[0].running else modes[0].button }}</a></div>
+<div class="rt"><a class="btn" href="/cash">{{ cash.button }}</a><a class="btn pri wide" href="/play">{{ sng.button }}</a></div>
 {% endblock %}
