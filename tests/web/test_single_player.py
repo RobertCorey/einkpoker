@@ -137,10 +137,22 @@ def test_home_resumes_the_running_table(client):
     assert pri(t) == ("/cash", "Resume cash game") and "Cash game, 25/50" in t and "Single-player" not in t
 
 
-def test_home_offers_what_you_played_last(client):
+def test_home_after_leaving_the_cash_table(client):
     store, aid = install(client, states.showdown_side_pots)
     assert pri(client.get("/").text) == ("/play", "Resume sit and go")
     store.delete_game(aid, game.KIND)
     store.save_game(aid, cash.STATS_KIND, {"last": {"stake": "2/4", "line": "12 hands · +40 (+10 bb)", "out": 440}})
     t = client.get("/").text
-    assert pri(t) == ("/cash", "Cash game") and "Last time, 2/4: 12 hands" in t
+    assert pri(t) == ("/play", "Sit and go") and "Last time, 2/4: 12 hands" in t
+    assert '<a class="btn" href="/cash">Cash game</a>' in t
+
+
+def test_home_with_two_running_tables_resumes_the_last_played(client):
+    store, aid = install(client, states.your_turn_flop)
+    cash_states.install(store, aid, cash_states.short_your_turn())
+    for kind, want in ((game.KIND, "/play"), (cash.KIND, "/cash")):
+        store.conn.execute("UPDATE saved_games SET updated_at = updated_at + 60 WHERE account_id=? AND kind=?",
+                           (aid, kind))
+        store.conn.execute("UPDATE saved_games SET updated_at = updated_at - 30 WHERE account_id=? AND kind<>?",
+                           (aid, kind))
+        assert pri(client.get("/").text)[0] == want

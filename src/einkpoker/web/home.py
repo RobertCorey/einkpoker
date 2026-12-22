@@ -1,7 +1,8 @@
 """What the landing page offers: your cash game and your sit-and-go, the one you'd carry on with first.
 
-A running table comes before a new one; between equals, the one you played last. Someone who has never played starts
-with a sit-and-go: it's short, it costs a fixed buy-in, and it ends."""
+A table you're sitting at comes first (with two, the one you played last). Otherwise it's the sit-and-go: it's short,
+costs a fixed buy-in and ends, and the acceptance tests rely on Home's main button reaching one. A cash game you've left
+is never the main button: broke, you'd go round between Home and a lobby you can't afford."""
 from __future__ import annotations
 
 from einkpoker.web import cash, game
@@ -49,4 +50,4 @@ def modes(store, account_id: int | None) -> tuple[list[dict], bool]:
              at=max(at.get(cash.KIND, 0), at.get(cash.STATS_KIND, 0)))
     s = dict(_sng(store, account_id), kind="sng", url="/play",
              at=max(at.get(game.KIND, 0), at.get(game.DONE_KIND, 0)))
-    return sorted([c, s], key=lambda m: (not m["running"], -m["at"])), False
+    return sorted([s, c], key=lambda m: -m["at"] if m["running"] else 1), False
