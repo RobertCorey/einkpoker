@@ -2,7 +2,7 @@
 
 The first page view creates an account with a word-list name ("Gray Heron 41"), 2,500 chips through the ledger,
 and a device: a random 256-bit token sent back as an HttpOnly cookie, of which only the SHA-256 is stored. More
-devices per account (pairing codes, M3) just add rows to `device_tokens`.
+devices per account are more rows in `device_tokens`; web/link.py moves a device to another account by pairing code.
 
 Use `current_account(request)` from any handler. It returns the visitor's Account, creating a guest if needed, or
 None when this network has made too many accounts recently (`require_account` turns that into a 429 page). Only
