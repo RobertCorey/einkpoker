@@ -180,6 +180,22 @@ MIGRATIONS: list[list[str]] = [
         "CREATE UNIQUE INDEX ledger_grant_once ON ledger(account_id, reason, ref) "
         "WHERE reason IN ('bonus', 'refill') AND ref IS NOT NULL",
     ],
+    # 5: pairing codes for linking devices (web/link.py). One row per device showing a code; `used_by` is the device
+    # that entered it. Rows and wrong-code counts are dropped once they've expired.
+    [
+        """CREATE TABLE pairings (
+            code TEXT PRIMARY KEY,
+            device BLOB NOT NULL UNIQUE,
+            account_id INTEGER NOT NULL REFERENCES accounts(id),
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            used_at INTEGER,
+            used_by BLOB)""",
+        """CREATE TABLE pairing_misses (
+            ip_hash BLOB NOT NULL,
+            at INTEGER NOT NULL)""",
+        "CREATE INDEX pairing_misses_ip ON pairing_misses(ip_hash, at)",
+    ],
 ]
 BACKFILLS = {4: _backfill_career}  # migration number -> fn(connection), run after that migration's statements
 
@@ -326,6 +342,59 @@ class Store:
 
     def revoke_token(self, token_hash: bytes):
         self.conn.execute("DELETE FROM device_tokens WHERE token_hash=?", (token_hash,))
+
+    def move_device(self, token_hash: bytes, account_id: int):
+        """Point a device at another account. Its token stays the same; the account it leaves is untouched."""
+        self.conn.execute("UPDATE device_tokens SET account_id=? WHERE token_hash=?", (account_id, token_hash))
+
+    def has_played(self, account_id: int) -> bool:
+        """Whether there's anything on the account to lose: a chip movement after the starting grant, or a game."""
+        return self.conn.execute(
+            "SELECT EXISTS(SELECT 1 FROM ledger WHERE account_id=? AND reason<>'start') "
+            "OR EXISTS(SELECT 1 FROM saved_games WHERE account_id=?)", (account_id, account_id)).fetchone()[0] == 1
+
+    # --- pairing codes (web/link.py) --------------------------------------------------------------------------
+    def start_pairing(self, device: bytes, account_id: int, make_code, ttl: int) -> str:
+        """A fresh code for this device, replacing any it had. `make_code()` is called until the code is free."""
+        now = self.now()
+        with self.transaction() as c:
+            c.execute("DELETE FROM pairings WHERE expires_at<=? OR device=?", (now, device))
+            code = make_code()
+            while c.execute("SELECT 1 FROM pairings WHERE code=?", (code,)).fetchone():
+                code = make_code()
+            c.execute("INSERT INTO pairings(code, device, account_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
+                      (code, device, account_id, now, now + ttl))
+        return code
+
+    def pairing_of(self, device: bytes, account_id: int) -> sqlite3.Row | None:
+        """This device's newest unexpired pairing on its current account: the code it's showing, or a finished one
+        from either side."""
+        return self.conn.execute("SELECT * FROM pairings WHERE (device=? OR used_by=?) AND account_id=? "
+                                 "AND expires_at>? "
+                                 "ORDER BY COALESCE(used_at, created_at) DESC, used_at IS NULL DESC LIMIT 1",
+                                 (device, device, account_id, self.now())).fetchone()
+
+    def live_pairing(self, code: str) -> sqlite3.Row | None:
+        """The pairing a code opens: unused, unexpired, and its device still on the account it was made for."""
+        return self.conn.execute("SELECT p.* FROM pairings p JOIN device_tokens d ON d.token_hash=p.device "
+                                 "AND d.account_id=p.account_id WHERE p.code=? AND p.used_at IS NULL "
+                                 "AND p.expires_at>?", (code, self.now())).fetchone()
+
+    def finish_pairing(self, code: str, used_by: bytes, account_id: int, keep: int):
+        """Mark a code used. The row stays for `keep` seconds so both devices can show that it worked."""
+        now = self.now()
+        self.conn.execute("UPDATE pairings SET used_at=?, used_by=?, account_id=?, expires_at=? WHERE code=?",
+                          (now, used_by, account_id, now + keep, code))
+
+    def pairing_misses(self, ip_hash: bytes, since: int) -> int:
+        return self.conn.execute("SELECT COUNT(*) FROM pairing_misses WHERE ip_hash=? AND at>?",
+                                 (ip_hash, since)).fetchone()[0]
+
+    def record_pairing_miss(self, ip_hash: bytes, window: int):
+        now = self.now()
+        with self.transaction() as c:
+            c.execute("DELETE FROM pairing_misses WHERE at<=?", (now - window,))
+            c.execute("INSERT INTO pairing_misses(ip_hash, at) VALUES (?, ?)", (ip_hash, now))
 
     # --- signup rate limit ------------------------------------------------------------------------------------
     def signups_since(self, ip_hash: bytes, since: int) -> int:

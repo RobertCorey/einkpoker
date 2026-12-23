@@ -52,6 +52,15 @@ table.kv { border-collapse: collapse; margin: 0 0 12px; }
 .chip span { display: block; border: 3px solid #000; padding: 10px 16px; min-height: 52px; }
 .chip input:checked + span { background: #000; color: #fff; font-weight: bold; }
 
+/* Linking a device: the QR square on the left with the code and the address beside it, and the box to type it in. */
+.pair { overflow: hidden; margin: 0 0 12px; }
+.qr { float: left; display: block; width: 210px; height: 210px; margin: 0 16px 0 0; }
+.code { font-size: 38px; line-height: 1.2; font-weight: bold; white-space: nowrap; overflow: hidden; margin: 0 0 8px; }
+.where { word-wrap: break-word; overflow-wrap: anywhere; }
+.codein { display: block; width: 260px; height: 64px; font: inherit; font-size: 34px; text-transform: uppercase;
+  border: 3px solid; border-radius: 0; padding: 6px 10px; margin: 0 0 12px; background: transparent; color: inherit;
+  -webkit-appearance: none; appearance: none; }
+
 /* The Feedback link: top right of every page (far from the bottom-right thumb zone), never a .pri. */
 .top .fb { float: right; margin-left: 18px; }
 /* The feedback page: smaller chips so seven reasons, a note box and the bar fit at the largest text size. */
