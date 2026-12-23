@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Enter a code · Einkpoker{% endblock %}
+{% block bodyattrs %} data-typing-ok{% endblock %}
+{% block main %}
+<h1>Enter the code</h1>
+<form id="join" method="post" action="/join">
+{{ csrf_field }}
+<input class="codein" type="text" name="c" maxlength="12" aria-label="Code" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">
+</form>
+{% if error %}<p class="err">{{ error }}</p>{% endif %}
+<p class="small">To get one, open Settings on the other device, then Link a device, then Show a code.</p>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/link">Back</a><button class="btn pri wide" form="join" type="submit">Next</button></div>
+{% endblock %}

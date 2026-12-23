@@ -54,8 +54,12 @@ A free poker site that feels like a calm, honest version of Zynga Poker and is b
 
 ## 6. Accounts and login (no typing)
 - **Guest first.** The first visit creates an account and a random display name ("Gray Heron 41"), stored as a long-lived cookie. You're playing on the first tap.
-- **Keep your account:** "Link a phone or computer". The Kindle shows a 6-character code and a QR code. On a phone, you either sign in by email magic link or create the account there, then enter the code (or scan it) to approve the Kindle. The Kindle then gets a 1-year token cookie (only its hash is stored). The same flow adds more devices.
-- **Recovery:** email magic link on a phone or computer, then pair again.
+- **Keep your account:** Settings, "Link a device" (built: `web/link.py`). One device shows a 6-character code and a QR code, good for 10 minutes and one use. The other types it at `/join`, or scans it, then picks which account both play from then on. So a phone can join the Kindle's account, and a Kindle that lost its cookie gets its account back from the phone, with nothing typed on the Kindle either way. Each device keeps its own token cookie (only its hash is stored). Accounts are never merged, and no chips move. Wrong codes are limited to 10 per network in 10 minutes.
+- **Recovery:** email magic link on a phone or computer, then pair again. **Not built: rob has to choose an email service first.** Until then, an account whose every device is lost can't be recovered. What the choice involves (prices checked 2026-12-23):
+  - *Service:* [Resend](https://resend.com/pricing.md) is free to 3,000 emails a month and 100 a day, then $20 a month. [Postmark](https://postmarkapp.com/pricing.txt) is free to 100 a month, then $15. [Amazon SES](https://aws.amazon.com/ses/pricing/) is $0.10 per 1,000, with more setup. Resend fits the $0 budget; its daily cap is what could bite on launch day.
+  - *Domain first:* magic links need a sending domain with DNS records, so the domain (section 10) has to be bought before this.
+  - *Privacy:* it's the first personal data the site would hold, so it needs a short privacy policy that names the service, and a way to delete an address.
+  - *Secrets:* an API key, kept in `$EINKPOKER_DATA` or the environment, never in the repo.
 - **Display names:** chosen from word lists (no free text to moderate). 18+ self-attestation on the about/rules page.
 - **Abuse limits:** guest creation rate-limited per IP. Leaderboards require a linked account. One account per email.
 
