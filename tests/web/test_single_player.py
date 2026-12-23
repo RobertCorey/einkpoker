@@ -142,6 +142,16 @@ def test_home_offers_to_resume_the_cash_table(client):
     assert pri(t) == ("/play", "Sit and go")  # the main button always starts or resumes a sit-and-go
 
 
+def test_home_shows_the_stack_the_table_shows(client):
+    """Chips already in the pot aren't counted: both games are mid-hand with bets of yours out."""
+    install(client, states.four_raises_turn)
+    install(client, cash_states.four_raises, cash_states)
+    home = client.get("/").text
+    for path, line in (("/play", "{} chips, hand"), ("/cash", "{} chips at the table")):
+        stack = re.search(r'>You</td><td class="st">([\d,]+)<', client.get(path).text).group(1)
+        assert line.format(stack) in home, path
+
+
 def test_home_after_leaving_the_cash_table(client):
     store, aid = install(client, states.showdown_side_pots)
     assert pri(client.get("/").text) == ("/play", "Resume sit and go")

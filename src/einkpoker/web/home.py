@@ -10,10 +10,16 @@ from einkpoker.web import cash, game
 ORDINALS = {1: "1st", 2: "2nd", 3: "3rd"}
 
 
+def _behind(g, seat: int) -> int:
+    """Your stack as the table shows it: what's left behind, without the chips you've put in the pot this hand
+    (`g["stacks"]` is from the start of the hand)."""
+    return g["hand"]["stacks"][seat] if g.get("hand") else g["stacks"][seat]
+
+
 def _cash(store, account_id) -> dict:
     g = store.load_game(account_id, cash.KIND)
     if g:
-        stack = g["stacks"][cash.HERO]
+        stack = _behind(g, cash.HERO)
         return {"running": True, "title": f"Cash game, {cash.stake_name(g['sb'], g['bb'])}",
                 "line": f"{stack:,} chips at the table, hand {g['hand_no']:,}.",
                 "button": "Resume cash"}
@@ -27,7 +33,7 @@ def _sng(store, account_id) -> dict:
     if g:
         left = sum(1 for x in g["stacks"] if x > 0)
         return {"running": True, "title": f"Sit and go, {g['n']} seats",
-                "line": f"{g['stacks'][game.HERO]:,} chips, hand {g['hand_no']:,}, {left} players left.",
+                "line": f"{_behind(g, game.HERO):,} chips, hand {g['hand_no']:,}, {left} players left.",
                 "button": "Sit and go"}
     done = store.load_game(account_id, game.DONE_KIND)
     line = "Play until one player has every chip."
