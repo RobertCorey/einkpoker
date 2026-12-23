@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Link this device · Einkpoker{% endblock %}
+{% macro choice(keep, label, pri) %}
+<form class="rt" method="post" action="/join/confirm">{{ csrf_field }}<input type="hidden" name="c" value="{{ code }}"><input type="hidden" name="keep" value="{{ keep }}"><button class="btn{{ ' pri' if pri }}" type="submit">{{ label }}</button></form>
+{% endmacro %}
+{% block main %}
+{% if same %}
+<h1>Already linked</h1>
+<p>Both devices already play as <b>{{ here.name }}</b>.</p>
+{% else %}
+{% if here.played %}
+<h1>Which account?</h1>
+<p><b>{{ there.name }}</b>, {{ chips(there.chips) }} chips, is on the device showing the code.</p>
+<p><b>{{ here.name }}</b>, {{ chips(here.chips) }} chips, is on this one.</p>
+<p class="small">Both devices will use the one you pick{% if keep_here %}, so only link a device that's yours{% else %}. They can't be combined{% endif %}.</p>
+{# What picking one gives up. Only worth saying about an account that has been played. #}
+{% set lost = [here, there] | selectattr("played") | selectattr("devices", "equalto", 1) | list %}
+{% if lost | length == 2 %}
+<p class="small" data-warning>No other device has either, so <b>the one you don't pick is lost</b>.</p>
+{% elif lost %}
+<p class="small" data-warning>No other device has {{ lost[0].name }}, so <b>it's lost if you don't pick it</b>.</p>
+{% endif %}
+{% else %}
+<h1>Link this device</h1>
+<p>Play as <b>{{ there.name }}</b> here too: {{ chips(there.chips) }} chips, and the same games as on the other device.</p>
+{% endif %}
+{% endif %}
+{% endblock %}
+{% block bar %}
+{% if same %}
+<div class="rt"><a class="btn pri" href="/">Home</a></div>
+{% elif keep_here %}
+{{ choice("there", "Use " ~ there.name, false) }}
+{{ choice("here", "Use " ~ here.name, true) }}
+{% elif here.played %}
+{{ choice("here", "Use " ~ here.name, false) }}
+{{ choice("there", "Use " ~ there.name, true) }}
+{% else %}
+{{ choice("there", "Play as " ~ there.name, true) }}
+{% endif %}
+{% endblock %}
