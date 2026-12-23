@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Give up? · Einkpoker{% endblock %}
+{% block main %}
+<h1>Give up?</h1>
+<p>{{ what }}. {{ cost }}</p>
+<p class="small">You don't have to: it waits here for as long as you like.</p>
+{% endblock %}
+{% block bar %}
+<form method="post" action="/{{ mode }}/quit">
+{{ csrf_field }}<input type="hidden" name="what" value="{{ token }}">
+<div class="rt"><button class="btn" type="submit">Give up</button><a class="btn pri wide" href="/{{ mode }}">Keep playing</a></div>
+</form>
+{% endblock %}

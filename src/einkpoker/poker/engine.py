@@ -28,13 +28,14 @@ or a bot must come from `public_view(h, seat)`, which hides other players' cards
     {"type": "deal", "seat", "cards": ["Ah", "Kd"]}
     {"type": "action", "seat", "street", "action": "fold"|"check"|"call"|"bet"|"raise", "amount", "to"?, "all_in"}
         amount = chips put in by this action; to = street total after it (call, bet, raise only)
+    {"type": "swap", "seat", "old", "cards"}                  a story-mode helper changed a hand (swap_hole)
     {"type": "uncalled", "seat", "amount"}                    chips nobody matched, returned
     {"type": "board", "street", "cards", "board"}
     {"type": "show", "seat", "cards", "category", "hand"}     hand = describe(), e.g. "pair of nines, king kicker"
     {"type": "award", "pot": index, "amount", "seats", "amounts", "hand"}   hand is None when uncontested
     {"type": "end", "stacks"}
-Other fields: `seq` counts actions (for stale-form checks), `won[s]` is what s collected from pots, `sb_seat` and
-`bb_seat` are the blinds, `committed[s]` is s's total in the pot.
+Other fields: `seq` counts actions and swaps (for stale-form checks), `won[s]` is what s collected from pots,
+`sb_seat` and `bb_seat` are the blinds, `committed[s]` is s's total in the pot.
 
 Saved hands carry `"v": VERSION`. `from_dict()` accepts older or partial dicts and fills missing fields with defaults.
 """
@@ -444,11 +445,27 @@ def _settle(h, showdown):
 
 # ---------- what one seat may see ----------
 
+def swap_hole(h, seat):
+    """A house rule for the story modes: `seat`, on its turn before the flop, throws its two cards away and gets the
+    last two cards of the deck. The deck itself doesn't change (the board still comes off its top), so its published
+    hash still checks out. Other players see that it happened, never the cards."""
+    if h.finished or h.to_act != seat or h.street != "preflop":
+        raise IllegalAction("cards can be swapped only on your turn before the flop")
+    swaps = sum(1 for e in h.log if e["type"] == "swap")
+    top = len(h.deck) - 2 * swaps
+    if top - 2 < h.deck_pos + 5:
+        raise IllegalAction("not enough cards left to swap")
+    old, h.hole[seat] = h.hole[seat], [h.deck[top - 1], h.deck[top - 2]]
+    h.seq += 1
+    h.log.append({"type": "swap", "seat": seat, "old": [fmt(c) for c in old], "cards": [fmt(c) for c in h.hole[seat]]})
+
+
 def public_view(h, seat):
     """A JSON-ready dict of what `seat` may know (seat=None: a spectator). Bots and the web layer use only this.
 
     No deck. `hole[s]` is s's cards (ints) only for `seat` itself and for seats that showed at showdown, else None.
-    The log is the same as `h.log` except that other seats' "deal" events have `"cards": None` unless they showed.
+    The log is the same as `h.log` except that other seats' "deal" events have `"cards": None` unless they showed, and
+    their "swap" events never have cards.
     `legal` is legal(h) as a dict when it is `seat`'s turn, else None. `pots` is h.pots().
     """
     shown = {e["seat"] for e in h.log if e["type"] == "show"}
@@ -457,6 +474,8 @@ def public_view(h, seat):
     for e in h.log:
         if e["type"] == "deal" and e["seat"] not in see:
             e = dict(e, cards=None)
+        elif e["type"] == "swap" and e["seat"] != seat:
+            e = dict(e, old=None, cards=None)
         log.append(copy.deepcopy(e))
     lg = legal(h)._asdict() if seat is not None and h.to_act == seat and not h.finished else None
     return {

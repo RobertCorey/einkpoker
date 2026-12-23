@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Mix it up · Einkpoker{% endblock %}
+{% block main %}
+<h1>Mix it up</h1>
+<form id="mx" method="post" action="/mix/start">
+{{ csrf_field }}
+{% for r in rows %}
+<button class="btn sty" type="submit" name="go" value="{{ r.key }}"><b>{{ r.name }}</b><span class="bl">{% if r.won %} · won {{ chips(r.won) }}{% endif %}<span class="zb"><br>{{ r.blurb }}</span></span></button>
+{% endfor %}
+</form>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/modes">Modes</a><button class="btn pri wide" type="submit" form="mx" name="go" value="{{ default.key }}">{{ default.name }}</button></div>
+{% endblock %}

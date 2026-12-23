@@ -18,10 +18,10 @@
 </div>
 {% endfor %}
 {% endif %}
-<p class="small"><span class="zh">Play money only: chips are free and worth nothing.</span> All other players are bots. <a href="/about">About</a></p>
+<p class="small"><span class="zh">Play money only: chips are free and worth nothing.</span> All other players are bots. <a href="/about">About</a> · <a href="/rules">Rules</a></p>
 {% endblock %}
 {% block bar %}
-<div class="rt"><a class="btn" href="/profile">Profile</a><a class="btn" href="/settings">Settings</a><a class="btn" href="/rules">Rules</a></div>
+<div class="rt"><a class="btn" href="/profile">Profile</a><a class="btn" href="/settings">Settings</a><a class="btn" href="/modes">Modes</a></div>
 {% if career %}{% include "_offers.html" %}{% endif %}
 <div class="rt"><a class="btn" href="/cash">{{ cash.button }}</a><a class="btn pri wide" href="/play">{{ sng.button }}</a></div>
 {% endblock %}

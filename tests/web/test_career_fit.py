@@ -79,7 +79,7 @@ def visit(k, server, tok, night, zoom, size):
 def test_career_screens_fit(server, people, k, size, night, zoom):
     tag = f"{size}-n{night}-z{zoom}"
     shots = [("bonus", "/", "home-bonus"), ("refill", "/", "home-refill"), ("refill", "/cash", "lobby-refill")]
-    shots += [(who, f"/profile?p={p}", f"profile-{who}-{p}") for who in ("new", "veteran") for p in range(1, 5)]
+    shots += [(who, f"/profile?p={p}", f"profile-{who}-{p}") for who in ("new", "veteran") for p in range(1, 6)]
     shots += [("broke0", "/cash", "table-broke"), ("broke300", "/cash", "table-broke-rebuy")]
     for who, path, name in shots:
         visit(k, server, people[who], night, zoom, size)

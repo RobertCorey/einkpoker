@@ -23,6 +23,7 @@ clock or global random state. Randomness comes in as a `random.Random` or an exp
 - When betting is closed and at most one player can still act, the remaining streets are dealt out automatically.
 - Settlement: uncalled chips go back. Side pots are built by all-in level. Ties split, and the odd chip goes to the first winner clockwise from the button. Folded players' chips stay in the pot.
 - No rake in the engine; rake, if any, is the table layer's business.
+- `swap_hole(h, seat)`: a house rule for the story modes. On its turn before the flop, `seat` gets the last two cards of the deck instead of its own (a second swap takes the two before them). The deck doesn't change, so its hash still checks. Adds one to `seq`.
 - `pots()` returns `[{"amount": int, "eligible": [seat, ...]}, ...]`: main pot first, then side pots by all-in level, including bets on the current street. `eligible` is the seats still in that can win it, in seat order. Once the hand is finished it gives the pots as they were awarded. `pot_total()` is the sum of every seat's chips in the pot.
 - `h.to_dict()` is JSON-ready and carries `"v": 1`. `Hand.from_dict(d)` restores it exactly; an older save (no `"v"`, or missing fields) gets defaults for what's missing. It raises `ValueError` for a dict that isn't a saved hand or comes from a newer version.
 
@@ -41,6 +42,7 @@ Plain dicts in order; cards as text. `h.log` itself holds every seat's hole card
 | `blind` | `seat, blind` (`"sb"` or `"bb"`), `amount` (posted, may be short), `all_in` |
 | `deal` | `seat, cards` (e.g. `["Ah", "Kd"]`); one per live seat, in dealing order |
 | `action` | `seat, street, action` (`fold, check, call, bet, raise`), `amount` (chips put in by this action), `to` (street total after it; call, bet and raise only), `all_in` |
+| `swap` | `seat, old, cards`: `swap_hole`; both are `None` for other seats in `public_view` |
 | `uncalled` | `seat, amount`: chips nobody matched, returned |
 | `board` | `street` (`flop, turn, river`), `cards` (the new ones), `board` (all so far) |
 | `show` | `seat, cards, category, hand` (`describe()`, e.g. `"pair of nines, king kicker"`); clockwise from the effective button, at showdown only |

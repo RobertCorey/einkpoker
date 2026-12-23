@@ -146,7 +146,7 @@ def test_profile_pages(client):
     s.add_sng_result(a, "g2", 6, 250, 4, 0)
     s.update_career(a, xp=180)
     t1 = client.get("/profile").text
-    assert "page 1 of 4" in t1 and "Lv 3 Regular · 120 XP to Lv 4" in t1 and pri_count(t1) == 1
+    assert "page 1 of 5" in t1 and "Lv 3 Regular · 120 XP to Lv 4" in t1 and pri_count(t1) == 1
     assert 'href="/profile?p=2">Cash<' in t1
     t2 = client.get("/profile?p=2").text
     # (600 - 50) bb over 500 hands
@@ -157,7 +157,7 @@ def test_profile_pages(client):
     assert re.search(r"<th>In the money</th><td>50%</td>", t3) and re.search(r"<td>\+95%</td>", t3)
     t4 = client.get("/profile?p=4").text
     assert "6-seat wins: 250 ×1" in t4 and "First 100 cash hands" in t4 and ">Back<" in t4
-    assert "page 4 of 4" in client.get("/profile?p=99").text and "page 1 of 4" in client.get("/profile?p=x").text
+    assert "page 5 of 5" in client.get("/profile?p=99").text and "page 1 of 5" in client.get("/profile?p=x").text
 
 
 def test_net_won_on_the_profile_ignores_bonus_and_refill(client):

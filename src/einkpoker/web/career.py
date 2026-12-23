@@ -19,7 +19,7 @@ Status (never chips, docs/design.md principle 5):
   Trophies     sit-and-go wins by seats and buy-in, 100 and 1,000 cash hands, a cash session of +100 bb or better,
                and the biggest cash pot won.
 
-The tables report finished hands with `note_hand(g, h)` (cash.book, game._finish_hand), which queues them in
+The tables report finished hands with `note_hand(g, h)` (cash.book, game.finish_hand), which queues them in
 `g["pending"]`; `flush(store, account_id, g)` books the queue (XP, cash results by stake, biggest pot) inside the
 same transaction that saves the table.
 """
