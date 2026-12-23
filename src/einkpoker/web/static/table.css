@@ -45,9 +45,9 @@ form.inl { display: inline; }
 /* Explanations that give way at the larger text sizes. */
 .z2 .zh, .z3 .zh { display: none; }
 .info .lnk { margin-left: 8px; font-weight: bold; }
-/* The auto-fold picker: one full-width button per style, the current one inverted (colours in base/night.css). */
-.sty { display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 8px 12px; min-height: 52px; }
-.sty .bl { font-size: 18px; }
+/* Helpers in a match: on the left, away from the thumb, because each works once. */
+.helps .hp { padding: 4px 14px; min-height: 46px; margin-right: 10px; font-size: 18px; }
+.talk { font-weight: normal; font-style: italic; }
 /* "You  Ah Kd  pair of aces, king kicker  Pot 120" on one line: the words are shorter at the larger text sizes
    (tableview.hand_words), and as a last resort give way to an ellipsis, so the cards and the pot always show. */
 .you { display: -webkit-flex; display: flex; -webkit-align-items: baseline; align-items: baseline; }

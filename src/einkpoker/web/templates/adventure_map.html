@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Einkpoker{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+{% if done %}
+<p class="small zh">The Silver Button is in your pocket. Play any chapter again, and win it without a helper for a clean win.</p>
+{% else %}
+<p class="small zh">{{ lamps }} lamp{{ "s" if lamps != 1 }} lit. You can go back to any stop you've won.</p>
+{% endif %}
+<div class="stops">
+{% for r in rows | reverse %}
+{% if r.open %}<a class="btn sty stop{% if r.here %} on{% endif %}" href="/adventure?c={{ r.n }}">{% else %}<div class="btn sty stop shut">{% endif %}
+{{ r.n }}. {{ r.place }}<span class="bl"> · {{ "clean win" if r.state == "clean" else r.state or ("you're here" if r.here else "ahead") }}</span>
+{% if r.open %}</a>{% else %}</div>{% endif %}
+{% endfor %}
+</div>
+{% endblock %}
+{% block bar %}
+<div class="rt">{% if done %}<a class="btn pri" href="/modes">Modes</a>{% else %}<a class="btn" href="/modes">Modes</a><a class="btn pri wide" href="/adventure">Next stop</a>{% endif %}</div>
+{% endblock %}

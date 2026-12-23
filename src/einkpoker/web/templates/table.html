@@ -1,13 +1,17 @@
 {% extends "base.html" %}
-{# The table, for the sit-and-go (base "/play", cash None) and the cash tables (base "/cash", cash = session info). #}
+{# The table, for the sit-and-go (base "/play", cash None) and the cash tables (base "/cash", cash = session info), and the
+   modes' matches (base "/adventure" and so on, match = goal, helpers and table talk). #}
 {% block title %}Table · Einkpoker{% endblock %}
-{% block top %}<span class="tlinks"><a href="{{ base }}/last">Last hand</a><a class="af" href="/play/autofold?back={{ base }}"><span class="zl">Auto-fold</span><span class="zs">Fold</span>: {{ autofold }}</a>{% if cash %}<form class="inl" method="post" action="/cash/leave">{{ csrf_field }}<input type="hidden" name="game" value="{{ g.id }}"><button class="lnk leave" type="submit">Leave</button></form>{% endif %}</span>{% endblock %}
+{% block top %}<span class="tlinks"><a href="{{ base }}/last">Last hand</a><a class="af" href="/play/autofold?back={{ base }}"><span class="zl">Auto-fold</span><span class="zs">Fold</span>: {{ autofold }}</a>{% if cash %}<form class="inl" method="post" action="/cash/leave">{{ csrf_field }}<input type="hidden" name="game" value="{{ g.id }}"><button class="lnk leave" type="submit">Leave</button></form>{% endif %}{% if match %}<a href="{{ base }}/quit">Quit</a>{% endif %}</span>{% endblock %}
 {% block main %}
 <link rel="stylesheet" href="{{ static('table.css') }}">
 <div class="tbl" data-hand="{{ g.hand_no }}" data-seq="{{ view.seq }}"{% if cash %} data-stack="{{ cash.stack }}" data-buyin="{{ g.buyin }}"{% endif %}>
 <p class="info">Hand {{ g.hand_no }} · Blinds {{ chips(blinds[0]) }}/{{ chips(blinds[1]) }} · Deck {% if deck_no %}#{{ deck_no }}{% else %}#<span class="zl"> not shown</span><span class="zs">–</span>{% endif %}<a class="lnk" href="{{ base }}/stats">Stats</a></p>
 {% if cash %}
 <p class="info">{{ cash.line }}{% if cash.topup %}<button class="lnk" type="submit" form="tu">{{ cash.topup }}</button>{% endif %}</p>
+{% endif %}
+{% if match %}
+<p class="info"><b>{{ match.line }}</b></p>
 {% endif %}
 {% if more != "less" %}
 <table class="seats">
@@ -22,6 +26,7 @@
 <p class="res">{{ line }}</p>
 {% endfor %}
 {% if results | length > 3 %}<p class="note">{{ results | length - 3 }} more won chips: see Last hand.</p>{% endif %}
+{% if match and match.said %}<p class="res talk">{{ match.said }}</p>{% endif %}
 {% for line in notes %}
 <p class="note{% if not loop.last %} old{% endif %}">{{ line }}</p>
 {% endfor %}
@@ -35,6 +40,9 @@
 {% endif %}
 {% if g.phase == "act" and view.legal %}
 {% set lg = view.legal %}
+{% if match and match.helps %}
+<form class="helps" method="post" action="{{ base }}/help">{{ ids }}{% for k, label in match.helps %}<button class="btn hp" type="submit" name="h" value="{{ k }}">{{ label }}</button>{% endfor %}</form>
+{% endif %}
 <form method="post" action="{{ base }}/act">
 {{ ids }}
 {% if raises %}

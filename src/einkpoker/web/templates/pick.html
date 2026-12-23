@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{# Pick a cup or a tower. #}
+{% block title %}{{ title }} · Einkpoker{% endblock %}
+{% block main %}
+<h1>{{ title }}</h1>
+<p class="story">{{ lead }}</p>
+<table class="kv">
+{% for p in picks %}
+<tr><th>{{ p.name }}</th><td class="tx">{{ p.note }}</td></tr>
+{% endfor %}
+</table>
+<p class="small zh">Free to enter. All other players are bots.</p>
+{% endblock %}
+{% block bar %}
+<form method="post" action="/{{ mode }}/start">
+{{ csrf_field }}
+{% set others = picks | selectattr("ok") | rejectattr("key", "equalto", default.key) | list %}
+{% if others %}
+<div class="rt">{% for p in others %}<button class="btn" type="submit" name="pick" value="{{ p.key }}">{{ p.name }}</button>{% endfor %}</div>
+{% endif %}
+<div class="rt"><a class="btn" href="/modes">Modes</a><button class="btn pri wide" type="submit" name="pick" value="{{ default.key }}">{{ default.name }}</button></div>
+</form>
+{% endblock %}

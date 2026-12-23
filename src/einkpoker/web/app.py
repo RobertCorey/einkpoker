@@ -14,7 +14,7 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from einkpoker.store import Store, data_dir
-from einkpoker.web import career, cash, feedback, pages
+from einkpoker.web import career, cash, feedback, match, pages
 from einkpoker.web.render import STATIC, render
 from einkpoker.web.security import SecurityMiddleware, load_secret
 
@@ -50,7 +50,7 @@ def create_app(data: str | None = None) -> Starlette:
     d = data or data_dir()
     secret = load_secret(d)
     store = Store(f"{d}/einkpoker.sqlite3")
-    routes = (_game_routes() + cash.routes + career.routes + pages.routes + feedback.routes
+    routes = (_game_routes() + cash.routes + match.routes + career.routes + pages.routes + feedback.routes
               + [Mount("/static", StaticCached(directory=STATIC), name="static")])
     app = Starlette(routes=routes, middleware=[Middleware(SecurityMiddleware, secret=secret)],
                     exception_handlers={HTTPException: http_error})

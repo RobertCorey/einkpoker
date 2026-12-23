@@ -99,7 +99,7 @@ def table_snapshot(kind: str, g) -> dict | None:
 
 
 def snapshot(store, account_id: int) -> list[dict]:
-    kinds = [k for k in store.game_kinds(account_id) if k == "sng" or k.startswith("cash")]
+    kinds = [k for k in store.game_kinds(account_id) if k == "sng" or k.startswith(("cash", "match_"))]
     if "sng" not in kinds and "sng_done" in store.game_kinds(account_id):
         kinds.append("sng_done")  # the sit-and-go just ended: its last hand is still worth seeing
     out = []

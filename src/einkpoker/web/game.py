@@ -146,7 +146,7 @@ def deal(g):
     return tv.new_hand(g, g["stacks"], g["button"], sb, bb)
 
 
-def _finish_hand(g, h) -> bool:
+def finish_hand(g, h) -> bool:
     """Book a finished hand (and queue it for the career layer, career.note_hand). Returns True when the sit-and-go is
     over for you."""
     career.note_hand(g, h)
@@ -186,9 +186,10 @@ def prize_for(g, place: int, tied: int) -> int:
     return shared // (tied + 1)
 
 
-def advance(g, h, rng, autofold: str):
+def advance(g, h, rng, autofold: str, finish=finish_hand, deal=deal):
     """Run the table until you have a decision, a hand you were in is over (tv.played, or you showed down), or the
-    game ends. `autofold` is your auto-fold style key (tv.AUTOFOLD_STYLES).
+    game ends. `autofold` is your auto-fold style key (tv.AUTOFOLD_STYLES). The modes' matches (match.py) pass their own
+    `finish(g, h) -> over` and `deal(g) -> hand`.
     Returns (h, over). Without auto-fold this ends within the current or the next hand; auto-fold stops after
     MAX_HANDS_PER_POST hands so one request stays short."""
     dealt = 0
@@ -204,7 +205,7 @@ def advance(g, h, rng, autofold: str):
             g["phase"] = "act"
             return h, False
         view = engine.public_view(h, HERO)
-        if _finish_hand(g, h):
+        if finish(g, h):
             return h, True
         if tv.played(view) or any(e["type"] == "show" and e["seat"] == HERO for e in view["log"]):
             g["phase"] = "result"
@@ -384,7 +385,8 @@ def over(request):
     return render(request, "sng_over.html", account=acct, g=g, results=awards(g, view), hands=g["hand_no"])
 
 
-AUTOFOLD_BACK = ("/play", "/cash", "/cash/options")  # where the picker may send you back to
+# Where the picker may send you back to.
+AUTOFOLD_BACK = ("/play", "/cash", "/cash/options", "/adventure", "/cup", "/tower", "/mix")
 
 
 def _autofold_back(v) -> str:

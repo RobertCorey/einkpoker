@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}{{ g.title }} · Einkpoker{% endblock %}
+{% block main %}
+<div data-match-over="{{ "won" if g.won else "lost" }}">
+<p class="small lv">{{ g.title }}</p>
+<h1>{{ "You won" if g.won else "You lost" }}</h1>
+{% if story %}
+<p class="story">{{ story }}</p>
+{% endif %}
+{% for line in g.after %}
+<p class="tip">{{ line }}</p>
+{% endfor %}
+<div{% if story %} class="zh"{% endif %}>
+<p class="lbl">{{ "Hand" if results else "After hand" }} {{ g.hand_no }}</p>
+{% for line in results[:2] %}
+<p class="small">{{ line }}</p>
+{% endfor %}
+</div>
+</div>
+{% endblock %}
+{% block bar %}
+<form method="post" action="/{{ mode }}/done">
+{{ csrf_field }}<input type="hidden" name="game" value="{{ g.id }}">
+<div class="rt"><a class="btn" href="/{{ mode }}/last">Last hand</a><button class="btn pri wide" type="submit">Continue</button></div>
+</form>
+{% endblock %}

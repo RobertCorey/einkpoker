@@ -1,6 +1,6 @@
 # Design: play-money hold'em for e-ink browsers
 
-Status: **approved direction** (rob, 2026-12-20). Name: **Einkpoker**. Decisions: solo vs bots first, **single player only** (rob, 2026-12-22; human multiplayer is dropped, not postponed), launch on a cheap VPS, story campaign after launch.
+Status: **approved direction** (rob, 2026-12-20). Name: **Einkpoker**. Decisions: solo vs bots first, **single player only** (rob, 2026-12-22; human multiplayer is dropped, not postponed), launch on a cheap VPS, story campaign brought forward (section 4).
 Sources: `docs/research/play-money-poker.md` (how social poker apps work), `kindle-lessons.md` (rob's portal), `test-kindle.md` (real device), `marketing.md` ($250 plan).
 
 ## 1. What we're building, in one paragraph
@@ -43,7 +43,11 @@ A free poker site that feels like a calm, honest version of Zynga Poker and is b
 ## 4. Modes at launch
 1. **Ladder (solo, the core).** Pick a format and a stake from the bankroll-gated list, play against bots, done in 10-30 minutes. The bots are rebuilt from the portal's style ideas (nit, station, LAG, shark, and a boss that adapts), and they must call shoves wide enough that shoving any two cards loses money over time. A simulation test enforces that.
 2. **Hand of the day.** One staged spot a day (e.g. "Turn, 2/3 pot bet into you, you hold Qh Jh"). You pick an action; you see the result and how others chose. It's shareable as an image or QR code, and it's the main marketing hook.
-3. **Story (later).** A short campaign in the spirit of the portal's "Last Ferry", with rule-bending helpers. Optional; it's what rob liked most.
+3. **The modes** (rob, 2026-12-23, after the main menu of Mario Tennis: "take inspiration from this adventure mode, other modes", all single player). Code: `web/match.py`; story, cups, floors and twists: `web/modes.py`. All are free to enter and never touch chips, so the rewards are XP, the profile's Modes page and the next thing opening up. Losing has to cost something, or shoving every hand is the fastest way through, so there are lamps, lives and knockouts.
+   - **Adventure: The Silver Button.** Eight chapters up a mountain railway, one kind of opponent each, ending with the boss. Three lamps; lose the last and you walk back to the waystation below (chapters 1, 4 and 7). Winning chapters 1, 4 and 6 earns a helper that bends one rule once a match: Peek (one card of one player), Swap (two new cards before the flop), Stake (500 chips the first time you're broke). A chapter won without one is a clean win.
+   - **Cup.** An eight-player knockout, heads-up, three wins in a row. Three cups, each opened by the one before.
+   - **Tower.** Five floors, a task on each (win pots, reach a stack, outlast, make bots fold after the flop), three lives a climb. Three towers. Pots taken before the flop don't count, so shoving doesn't climb.
+   - **Mix it up.** One match with one twist: one card of every bot face up, a swap every hand, fast blinds, a giant stack, a wild table, ten big blinds.
 
 ## 5. Multiplayer: dropped
 rob, 2026-12-22: "pivot to single player experience". The plan for slow tables between people is in this file's git history. Don't build for it: a feature may assume that every opponent is a bot.
@@ -61,7 +65,7 @@ Home (your bankroll, where each game stands, a sit-and-go as the main button, an
 The table screen: seats as compact text rows (name, stack, last action, labelled bots), the board and your cards as letters (`Ah Kd`, rob's choice), pot, and a two-row button block at the right edge with the default action bottom-right. Each choice is made on a screen of its own, with no menus layered over the table.
 
 ## 8. Fairness and integrity
-- The server holds all state. While a hand runs a page has only your own hole cards; when it's over, everyone's.
+- The server holds all state. While a hand runs a page has only your own hole cards, except one card that a mode's rule turns up (Peek, Face up); when it's over, everyone's.
 - Shuffle: Fisher-Yates driven by `secrets`. Before each hand the server publishes `sha256(deck || salt)` and reveals the deck and salt in the hand history.
 - Chip conservation is a tested invariant: every chip in a stack, pot or rake comes from a bonus, a refill or the starting grant, and every movement is a row in a ledger table.
 - There's no rake.
@@ -93,7 +97,7 @@ Until launch everything runs on the Pi (dev, friends over a private network). Th
 - **M1 Playable solo (threads):** engine + bots + table UI + guest accounts + bankroll. Friends can play a 6-max SNG on a Kindle.
 - **M2 Career:** economy (bonus, refill, net won), stakes, levels, titles, trophies, hand history and the deck-hash check, settings, auto-fold.
 - **M3 Accounts + hand of the day:** device linking, email magic link, puzzle page, share image/QR.
-- (Later, not scheduled: story campaign after launch.)
+- **Modes** (2026-12-23): Adventure, Cup, Tower, Mix it up, built ahead of M3.
 - **M4 Launch:** VPS, domain, FAQ and chips notice, soft launch to friends for 2 weeks, then r/kindle and Show HN posts per `marketing.md`.
 
 ## 13. Done means (acceptance tests, written before code)

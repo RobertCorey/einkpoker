@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{# The prologue (no `n`), or the page before a chapter's match. #}
+{% block title %}{{ title }} · Einkpoker{% endblock %}
+{% block main %}
+{% if not n %}
+<h1>{{ title }}</h1>
+{% for p in prologue %}
+<p>{{ p }}</p>
+{% endfor %}
+<p class="small">{{ rule }}</p>
+{% else %}
+<p class="small lv">Chapter {{ n }} of {{ of }}{% if lamps is not none %} · {{ lamps }} lamp{{ "s" if lamps != 1 }} lit{% else %} · already won{% endif %}</p>
+<h1>{{ title }}</h1>
+<p class="story">{{ c.text }}</p>
+<p class="tip">{{ c.tip }}</p>
+<table class="kv">
+<tr><th>To win</th><td class="tx">{{ goal }}</td></tr>
+<tr><th>Your chips</th><td class="tx">{{ chips(chips_in[0]) }}{% if chips_in[1] != chips_in[0] %}, theirs {{ chips(chips_in[1]) }}{{ " each" if chips_in | length > 2 }}{% endif %}</td></tr>
+{% if helpers %}<tr><th>Helpers</th><td class="tx">{{ helpers }}</td></tr>{% endif %}
+</table>
+{% endif %}
+{% endblock %}
+{% block bar %}
+{% if n %}
+<form method="post" action="/adventure/start">
+{{ csrf_field }}
+<div class="rt"><a class="btn" href="/modes">Modes</a><a class="btn" href="/adventure/map">Map</a><button class="btn pri wide" type="submit" name="go" value="{{ n }}">Sit down</button></div>
+</form>
+{% else %}
+<div class="rt"><a class="btn" href="/modes">Modes</a><a class="btn pri wide" href="/adventure?c=1">Board the train</a></div>
+{% endif %}
+{% endblock %}

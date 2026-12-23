@@ -36,6 +36,12 @@
 <tr><th>Return on buy-ins</th><td>{{ "–" if sng.roi is none else signed(sng.roi, 0) ~ "%" }}</td></tr>
 </table>
 <p class="small zh">Return on buy-ins: prizes minus buy-ins, as a share of buy-ins.</p>
+{% elif page == 5 %}
+<table class="kv">
+{% for k, v in records %}
+<tr><th>{{ k }}</th><td>{{ v }}</td></tr>
+{% endfor %}
+</table>
 {% else %}
 {% if trophies %}
 <div class="trophies">

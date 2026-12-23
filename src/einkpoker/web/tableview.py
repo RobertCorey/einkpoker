@@ -116,6 +116,17 @@ def table_view(h) -> dict:
     return view
 
 
+def tipped_cards(g, h) -> dict[int, str]:
+    """The one exception to public_view while a hand runs: the first card of players whose hand a mode's rule tips
+    (match.py: the Face up twist, everyone, and the Peek helper, one player in one hand). {seat: "Kh"}. The bots
+    never see these."""
+    if h.finished:
+        return {}
+    peek = g.get("peek") or {}
+    seats = range(1, h.n) if g.get("face_up") else [peek["seat"]] if peek.get("hand") == g.get("hand_no") else []
+    return {s: fmt(h.hole[s][0]) for s in seats if h.hole[s]}
+
+
 # --- describing hands ------------------------------------------------------------------------------------------------
 def chips(n) -> str:
     return f"{n:,}"
@@ -344,6 +355,9 @@ def history_lines(g, view) -> list[str]:
                        f"{', all in' if e['all_in'] else ''}.")
         elif t == "deal" and e["seat"] == HERO and e["cards"]:
             out.append(f"You get {cards_text(e['cards'])}.")
+        elif t == "swap":
+            out.append(f"You swap {cards_text(e['old'])} for {cards_text(e['cards'])}." if e["cards"]
+                       else f"{name(g, e['seat'])} swaps two cards.")
         elif t == "action":
             w = ACTION_WORDS[e["action"]]
             amt = e.get("to") if e["action"] in ("bet", "raise") else e["amount"]
@@ -373,8 +387,12 @@ def table_context(g, h, size: int = 0, more: bool = False) -> dict:
     few = raise_buttons(view, betsizes.FEW) if size >= 2 else every
     can_more = len(few) < len(every)
     more = more and can_more
+    rows = seat_rows(g, view)
+    for r in rows:
+        if r["seat"] in (tipped := tipped_cards(g, h)):
+            r["shown"] = f"{tipped[r['seat']]} ??"
     return dict(g=g, view=view, deck_no=g["hash"] if not h.finished else shown_hash(g),
-                rows=seat_rows(g, view), raises=every if more else few,
+                rows=rows, raises=every if more else few,
                 more="less" if more else ("more" if can_more else ""),
                 board=cards_text(view["board"]), mine=cards_text(view["hole"][HERO] or []), desc=hand_words(view),
                 results=result_lines(g, view) if h.finished else [], notes=g["notes"],
