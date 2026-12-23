@@ -1,7 +1,9 @@
 """What the sit-and-go and the cash tables share: the deck check, auto-fold, and turning a hand into text rows.
 
 Everything here reads a table dict `g` only for `g["names"]` (seat 0 is you, None) and `g.get("autofolded")`, and a
-hand only through `engine.public_view(h, HERO)`, so hidden cards never reach a page.
+hand only through `table_view(h)`: `engine.public_view(h, HERO)` while it's being played, so hidden cards never reach a
+page, and with everyone's cards face up once it's over (rob, 2026-12-22: "show all hands at end of hand"). That's fine
+because every other player is a bot, and bots only ever see public_view.
 """
 from __future__ import annotations
 
@@ -14,7 +16,7 @@ from starlette.responses import RedirectResponse
 
 from einkpoker.poker import bots, engine, evaluate, ranges
 from einkpoker.poker.cards import RANKS, fmt
-from einkpoker.web import betsizes
+from einkpoker.web import betsizes, hud
 from einkpoker.web.render import prefs, render
 
 HERO = 0
@@ -106,6 +108,14 @@ def should_autofold(h, key: str, rng, memory=None, mode="sng") -> bool:
     return bots.preflop_folds(h, HERO, style, rng, memory, mode)
 
 
+def table_view(h) -> dict:
+    """What the pages may show of a hand: public_view while it runs, and every dealt hand once it's finished."""
+    view = engine.public_view(h, HERO)
+    if h.finished:
+        view["hole"] = [list(c) if c is not None else None for c in h.hole]
+    return view
+
+
 # --- describing hands ------------------------------------------------------------------------------------------------
 def chips(n) -> str:
     return f"{n:,}"
@@ -165,10 +175,10 @@ def played(view) -> bool:
     return flop and folded_on(view) != "preflop"
 
 
-def folded_on(view) -> str | None:
-    """The street you folded on, or None."""
+def folded_on(view, seat: int = HERO) -> str | None:
+    """The street a player (you, by default) folded on, or None."""
     return next((e["street"] for e in view["log"]
-                 if e["type"] == "action" and e["seat"] == HERO and e["action"] == "fold"), None)
+                 if e["type"] == "action" and e["seat"] == seat and e["action"] == "fold"), None)
 
 
 def street_phrase(street: str) -> str:
@@ -303,7 +313,9 @@ def seat_rows(g, view) -> list[dict]:
         else:
             act = last.get(s, "")
         hole = view["hole"][s]
+        stats, hands = hud.short(g.get("hud") or {}, s) if s != HERO else ("", 0)
         rows.append({
+            "stats": stats, "hands": hands,
             "seat": s, "name": name(g, s), "stack": view["stacks"][s], "button": s == view["button"],
             "act": act, "to_act": view["to_act"] == s, "out": out, "folded": view["folded"][s],
             "shown": cards_text(hole) if hole and s != HERO else "",
@@ -312,15 +324,15 @@ def seat_rows(g, view) -> list[dict]:
     return rows
 
 
-def raise_buttons(view) -> list[dict]:
+def raise_buttons(view, most: int = betsizes.MOST) -> list[dict]:
     """The preset raises (betsizes.raise_options) as the template draws them."""
     word = betsizes.bet_word(view)
     return [{"label": label, "to": to, "word": word, "amount": betsizes.amount_text(view, label, to)}
-            for label, to in betsizes.raise_options(view, view["legal"], view["bb"])]
+            for label, to in betsizes.raise_options(view, view["legal"], view["bb"], most)]
 
 
 def history_lines(g, view) -> list[str]:
-    """The whole hand as short text lines."""
+    """The whole hand as short text lines, ending (once it's over) with the cards nobody had to show."""
     out = []
     for e in view["log"]:
         t = e["type"]
@@ -345,14 +357,25 @@ def history_lines(g, view) -> list[str]:
             who = name(g, e["seat"])
             out.append(f"{who} {'show' if e['seat'] == HERO else 'shows'} {cards_text(e['cards'])}: {e['hand']}.")
     out.extend(awards(g, view))
+    showed = {e["seat"] for e in view["log"] if e["type"] == "show"}
+    for s, hole in enumerate(view["hole"]):
+        if view["finished"] and hole and s != HERO and s not in showed:
+            fold = folded_on(view, s)
+            out.append(f"{name(g, s)} had {cards_text(hole)}{f', folded {street_phrase(fold)}' if fold else ''}.")
     return out
 
 
-def table_context(g, h) -> dict:
-    """What table.html needs for the hand being played (or just finished)."""
-    view = engine.public_view(h, HERO)
+def table_context(g, h, size: int = 0, more: bool = False) -> dict:
+    """What table.html needs for the hand being played (or just finished). The two larger text sizes have room for
+    one row of raises: the likeliest ones, and a More button that shows every size in place of the seats (`more`)."""
+    view = table_view(h)
+    every = raise_buttons(view)
+    few = raise_buttons(view, betsizes.FEW) if size >= 2 else every
+    can_more = len(few) < len(every)
+    more = more and can_more
     return dict(g=g, view=view, deck_no=g["hash"] if not h.finished else shown_hash(g),
-                rows=seat_rows(g, view), raises=raise_buttons(view),
+                rows=seat_rows(g, view), raises=every if more else few,
+                more="less" if more else ("more" if can_more else ""),
                 board=cards_text(view["board"]), mine=cards_text(view["hole"][HERO] or []), desc=hand_words(view),
                 results=result_lines(g, view) if h.finished else [], notes=g["notes"],
                 more_notes=max(g.get("skipped", 0) - len(g["notes"]), 0), blinds=(view["sb"], view["bb"]))
@@ -422,6 +445,15 @@ def paginate(lines: list[str], size: int) -> list[list[str]]:
     return pages
 
 
+def stats_page(request, account, g, back: str):
+    """The stats page: everyone at the table, you first."""
+    if not g:
+        return redirect(back)
+    stats = g.get("hud") or {}
+    rows = [dict(hud.row(stats, s), name=name(g, s)) for s in range(g["n"]) if g["stacks"][s] > 0 or s == HERO]
+    return render(request, "stats.html", account=account, rows=rows, back=back)
+
+
 def last_hand_page(request, account, g, base: str, back: str, back_label: str):
     """The last finished hand of `g` (g["last"]), page by page, then the deck check."""
     if not g or not g.get("last"):
@@ -430,7 +462,7 @@ def last_hand_page(request, account, g, base: str, back: str, back_label: str):
     last = g["last"]
     names = last.get("names") or g["names"]  # the seats as they were (cash table bots come and go)
     h = engine.Hand.from_dict(last["hand"])
-    view = engine.public_view(h, HERO)
+    view = table_view(h)
     lines = history_lines({**g, "names": names}, view)
     pages = paginate(lines, prefs(request)["size"]) + [None]  # the last page: the deck check
     p = min(max(to_int(request.query_params.get("p"), 1), 1), len(pages))

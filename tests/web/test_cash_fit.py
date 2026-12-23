@@ -3,11 +3,12 @@ we can build (cash_states.py), plus the lobby (with a last-session line), the op
 import pytest
 
 import cash_states
+import states
 from einkpoker.store import Store
-from einkpoker.web import cash
+from einkpoker.web import cash, game
 from einkpoker.web.accounts import longest_name
 from einkpoker.web.security import COOKIE, hash_token, new_token
-from test_table_fit import check, check_lines, check_raise_row
+from test_table_fit import check, check_lines, check_more, check_raise_row
 
 pytestmark = pytest.mark.browser
 TALLEST = {}
@@ -68,7 +69,16 @@ def test_cash_screens_fit(server, rich, k, size, night, zoom):
             assert k.page.locator("button", has_text="Top up").count() == 1
             assert k.page.locator(".rz").count() >= 2  # the raise row as well
         if which == "cash-four-raises":
-            check_raise_row(k, f"{tag} {which}", 4)
+            check_raise_row(k, f"{tag} {which}", 4 if zoom == "3" else 6)
+            check_more(k, server.url + "/cash", zoom, f"{tag} {which}", 6)
+        if which == "cash-short":  # home with both games running
+            states.install(store, aid, states.your_turn_flop())
+            k.goto(server.url + "/")
+            check(k, f"{tag} home")
+            assert k.page.locator("[data-running]").count() == 2
+            k.shot(f"cash-{tag}-home")
+            store.delete_game(aid, game.KIND)
+            k.goto(server.url + "/cash")
         if which == "cash-busted":
             assert "Rebuy" in k.page.locator(".pri").inner_text()
         TALLEST[(size, zoom)] = max(TALLEST.get((size, zoom), (0, "")), (nat, which))

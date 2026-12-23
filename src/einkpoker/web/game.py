@@ -6,7 +6,8 @@ Routes (all under /play):
   POST /play/start      debit the buy-in and deal the first hand
   POST /play/act        your action: fold, check, call or a preset raise
   POST /play/next       from a hand's result, deal the next one
-  GET  /play/last       the last hand's full history (public_view only), with the deck and salt revealed
+  GET  /play/stats      everyone's stats at this table (hud.py)
+  GET  /play/last       the last hand's full history, everyone's cards included, with the deck and salt revealed
   GET  /play/over       your place and prize when a sit-and-go ends (carries data-sng-over)
   GET/POST /play/autofold  the auto-fold style picker (?back=/play or /cash), shared by both tables
 
@@ -15,8 +16,9 @@ action numbers against it (a stale form changes nothing and just redirects), app
 on the server until it is your turn again or the hand ends, and saves the game. Then it redirects (PRG), so every
 tap is one repaint.
 
-Hidden cards never reach a page: templates only get what `public_view(h, HERO)` says, plus the deck and salt of a
-finished hand on the last-hand page (that is the fairness check, docs/design.md section 8: before each hand the
+Hidden cards never reach a page while a hand is running: templates only get `tableview.table_view(h)`, which is
+`public_view(h, HERO)` until the hand is over and everyone's cards after that, plus the deck and salt of a finished
+hand on the last-hand page (that is the fairness check, docs/design.md section 8: before each hand the
 table shows the first 8 hex chars of sha256(deck text + salt); afterwards the history reveals both).
 
 Saved state (`store.save_game(account, "sng", ...)`) is a plain JSON dict: see `new_game()`. `migrate()` fills in
@@ -33,10 +35,10 @@ from starlette.routing import Route
 
 from einkpoker.poker import bots, engine, sim
 from einkpoker.store import InsufficientChips
-from einkpoker.web import career
+from einkpoker.web import career, hud
 from einkpoker.web import tableview as tv
 from einkpoker.web.accounts import require_account
-from einkpoker.web.render import render
+from einkpoker.web.render import prefs, render
 from einkpoker.web.tableview import (  # noqa: F401 - re-exported: tests and older callers use game.<name>
     AUTOFOLD_STYLES, HERO, PREFS_KIND, awards, cards_text, chips, deck_hash, deck_text, history_lines,
     name, seat_rows, shuffled_deck, summary,
@@ -44,7 +46,7 @@ from einkpoker.web.tableview import (  # noqa: F401 - re-exported: tests and old
 
 KIND = "sng"  # the running sit-and-go
 DONE_KIND = "sng_done"  # the last finished one, for /play/over
-VERSION = 2  # 2: game ids in every form, ties split prizes, migrate()
+VERSION = 3  # 2: game ids in every form, ties split prizes, migrate(); 3: "hud"
 
 START_STACK = 1500
 TIERS = (100, 250, 500, 1000)
@@ -99,6 +101,7 @@ def new_game(n: int, buyin: int) -> dict:
         "last": None,  # {"no", "hand", "salt"} of the last finished hand
         "busted": [],  # [[seat, hand_no, start_stack]] in the order seats went out
         "memory": bots.new_memory(),  # what the bots have seen players do (public actions only)
+        "hud": {},  # what you've seen the players do (hud.py)
     }
 
 
@@ -126,6 +129,7 @@ def migrate(g: dict) -> dict:
     g.setdefault("memory", bots.new_memory())
     if g["hash"] is None and g["hand"] and g["salt"]:
         g["hash"] = deck_hash(engine.Hand.from_dict(g["hand"]).deck, g["salt"])[:8]
+    g.setdefault("hud", {})
     g["v"] = VERSION
     return g
 
@@ -147,6 +151,7 @@ def _finish_hand(g, h) -> bool:
     over for you."""
     career.note_hand(g, h)
     bots.observe(g["memory"], h)
+    hud.observe(g["hud"], h)
     g["stacks"] = list(h.stacks)
     g["last"] = {"no": g["hand_no"], "hand": h.to_dict(), "salt": g["salt"], "shown": tv.shown_hash(g)}
     for s in range(g["n"]):
@@ -244,7 +249,7 @@ def play(request):
         return render(request, "sng_new.html", account=acct, formats=FORMATS, autofold=autofold)
     h = engine.Hand.from_dict(g["hand"])
     return render(request, "table.html", account=acct, base="/play", cash=None, autofold=autofold,
-                  **tv.table_context(g, h))
+                  **tv.table_context(g, h, prefs(request)["size"], request.query_params.get("more") == "1"))
 
 
 def buyin(request):
@@ -361,6 +366,11 @@ def last_hand(request):
                              "Results" if over_ else "Table")
 
 
+def stats(request):
+    acct = require_account(request)
+    return tv.stats_page(request, acct, _load(_store(request), acct.id), "/play")
+
+
 def over(request):
     acct = require_account(request)
     store = _store(request)
@@ -405,6 +415,7 @@ routes = [
     Route("/play/act", act, methods=["POST"]),
     Route("/play/next", next_hand, methods=["POST"]),
     Route("/play/last", last_hand),
+    Route("/play/stats", stats),
     Route("/play/over", over),
     Route("/play/autofold", autofold, methods=["GET"]),
     Route("/play/autofold", autofold_set, methods=["POST"]),

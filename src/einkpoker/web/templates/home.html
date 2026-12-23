@@ -1,15 +1,27 @@
 {% extends "base.html" %}
 {% block main %}
+{% if new or not account %}
+<h1>Poker, just you and the bots</h1>
+<p>Single-player Texas hold'em made for e-readers. Nobody to wait for, nothing to type.</p>
+<p class="zh">When a hand ends, you see everyone's cards.</p>
+{% endif %}
 {% if account %}
 <p class="who">{{ account.name }}</p>
-{% if career %}<p class="small lv" data-level="{{ career.lv.level }}">{{ career.lv.line }} · {{ career.lv.next_line }}</p>{% endif %}
+{% if career %}<p class="small lv zh" data-level="{{ career.lv.level }}">{{ career.lv.line }} · {{ career.lv.next_line }}</p>{% endif %}
 <p class="big" data-bankroll="{{ bankroll }}">{{ chips(bankroll) }} chips</p>
 {% endif %}
-<p class="zh">Texas hold'em against bots, one tap at a time.</p>
-<p class="small">Play money only: chips are free and worth nothing. All other players are bots. <a href="/about">About</a></p>
+{% if not new %}
+{% for m in ([cash, sng] if cash.running else [sng, cash]) %}
+<div class="mode"{% if m.running %} data-running{% endif %}>
+<p class="lbl">{{ m.title }}</p>
+<p class="small">{{ m.line }}</p>
+</div>
+{% endfor %}
+{% endif %}
+<p class="small"><span class="zh">Play money only: chips are free and worth nothing.</span> All other players are bots. <a href="/about">About</a></p>
 {% endblock %}
 {% block bar %}
-<div class="rt"><a class="btn" href="/profile">Profile</a><a class="btn" href="/settings">Settings</a><a class="btn" href="/about">About</a></div>
+<div class="rt"><a class="btn" href="/profile">Profile</a><a class="btn" href="/settings">Settings</a><a class="btn" href="/rules">Rules</a></div>
 {% if career %}{% include "_offers.html" %}{% endif %}
-<div class="rt"><a class="btn" href="/cash">Cash tables</a><a class="btn pri wide" href="/play">Play</a></div>
+<div class="rt"><a class="btn" href="/cash">{{ cash.button }}</a><a class="btn pri wide" href="/play">{{ sng.button }}</a></div>
 {% endblock %}

@@ -5,15 +5,17 @@
 {% block main %}
 <link rel="stylesheet" href="{{ static('table.css') }}">
 <div class="tbl" data-hand="{{ g.hand_no }}" data-seq="{{ view.seq }}"{% if cash %} data-stack="{{ cash.stack }}" data-buyin="{{ g.buyin }}"{% endif %}>
-<p class="info">Hand {{ g.hand_no }} · Blinds {{ chips(blinds[0]) }}/{{ chips(blinds[1]) }} · Deck #{{ deck_no or " not shown" }}</p>
+<p class="info">Hand {{ g.hand_no }} · Blinds {{ chips(blinds[0]) }}/{{ chips(blinds[1]) }} · Deck {% if deck_no %}#{{ deck_no }}{% else %}#<span class="zl"> not shown</span><span class="zs">–</span>{% endif %}<a class="lnk" href="{{ base }}/stats">Stats</a></p>
 {% if cash %}
 <p class="info">{{ cash.line }}{% if cash.topup %}<button class="lnk" type="submit" form="tu">{{ cash.topup }}</button>{% endif %}</p>
 {% endif %}
+{% if more != "less" %}
 <table class="seats">
 {% for r in rows %}
-<tr class="{% if r.to_act %}act {% endif %}{% if r.out or r.folded %}gone{% endif %}"><td class="d">{{ "D" if r.button }}</td><td class="nm">{{ r.name }}</td><td class="st">{{ "" if r.out else chips(r.stack) }}</td><td class="la">{% if r.shown %}<span class="mono">{{ r.shown }}</span>{% if r.act %}, {% endif %}{% endif %}{% if r.shown and r.act_short %}<span class="lg">{{ r.act }}</span><span class="sm">{{ r.act_short }}</span>{% else %}{{ r.act }}{% endif %}</td></tr>
+<tr class="{% if r.to_act %}act {% endif %}{% if r.out or r.folded %}gone{% endif %}"><td class="d">{{ "D" if r.button }}</td><td class="nm">{{ r.name }}{% if r.stats and not r.out %}<span class="hu">{{ r.stats }}<span class="hn"> ({{ r.hands }})</span></span>{% endif %}</td><td class="st">{{ "" if r.out else chips(r.stack) }}</td><td class="la">{% if r.shown %}<span class="mono">{{ r.shown }}</span>{% if r.act %}, {% endif %}{% endif %}{% if r.shown and r.act_short %}<span class="lg">{{ r.act }}</span><span class="sm">{{ r.act_short }}</span>{% else %}{{ r.act }}{% endif %}</td></tr>
 {% endfor %}
 </table>
+{% endif %}
 <p class="cards"><span class="k">Board</span> {% if board %}<b class="mono">{{ board }}</b>{% else %}<span class="dim">none yet</span>{% endif %}</p>
 <p class="cards you"><span class="k">You</span><b class="mono">{{ mine }}</b><span class="hd">{{ desc[prefs.size] }}</span><span class="pot">Pot {{ chips(view.pot_total) }}</span></p>
 {% for line in results[:3] %}
@@ -36,10 +38,13 @@
 <form method="post" action="{{ base }}/act">
 {{ ids }}
 {% if raises %}
-{# With four buttons there's no room for the word; the amount lines ("to 150", "bet 40") say it. #}
-<div class="rt raises">{% if raises | length < 4 %}<span class="rw">{{ raises[0].word }}</span>{% endif %}{% for o in raises %}<button class="btn rz" type="submit" name="a" value="r{{ o.to }}">{{ o.label }}<br><span class="amt">{{ o.amount }}</span></button>{% endfor %}</div>
+{# With four buttons there's no room for the word; the amount lines ("to 150", "bet 40") say it. More than four make
+   two rows, still in size order: the smallest is bottom right, nearest the thumb. #}
+{% for line in ([raises[:-4], raises[-4:]] if raises | length > 4 else [raises]) %}
+<div class="rt raises">{% if raises | length < 4 %}<span class="rw">{{ raises[0].word }}</span>{% endif %}{% for o in line %}<button class="btn rz" type="submit" name="a" value="r{{ o.to }}">{{ o.label }}<br><span class="amt">{{ o.amount }}</span></button>{% endfor %}</div>
+{% endfor %}
 {% endif %}
-<div class="rt"><button class="btn" type="submit" name="a" value="fold">Fold</button>{% if lg.can_check %}<button class="btn pri wide" type="submit" name="a" value="check">Check</button>{% else %}<button class="btn pri wide" type="submit" name="a" value="call">Call {{ chips(lg.call_amount) }}</button>{% endif %}</div>
+<div class="rt">{% if more %}<a class="btn" href="{{ base }}{{ "?more=1" if more == "more" }}">{{ "More" if more == "more" else "Less" }}</a>{% endif %}<button class="btn" type="submit" name="a" value="fold">Fold</button>{% if lg.can_check %}<button class="btn pri wide" type="submit" name="a" value="check">Check</button>{% else %}<button class="btn pri wide" type="submit" name="a" value="call">Call {{ chips(lg.call_amount) }}</button>{% endif %}</div>
 </form>
 {% elif g.phase == "busted" %}
 <form id="lv" method="post" action="/cash/leave">{{ csrf_field }}<input type="hidden" name="game" value="{{ g.id }}"></form>

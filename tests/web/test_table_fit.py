@@ -69,6 +69,21 @@ def check_raise_row(k, label, n):
         assert not b["over"] and b["size_lines"] == 1 and b["amt_lines"] == 1, f"{label}: raise button wraps {b}"
 
 
+def check_more(k, url, zoom, label, n):
+    """At the larger text sizes a More button shows every size; it isn't there when they're all on screen."""
+    k.goto(url + "?more=1")
+    check(k, f"{label} more")
+    check_raise_row(k, f"{label} more", n)
+    k.shot(f"more-{label.replace(' ', '-')}")
+    assert k.page.locator("a.btn", has_text="Less").count() == (zoom == "3")
+    k.goto(url)
+    assert k.page.locator("a.btn", has_text="More").count() == (zoom == "3")
+    k.goto(url + "/stats")
+    check(k, f"{label} stats")
+    k.shot(f"stats-{label.replace(' ', '-')}")
+    k.goto(url)
+
+
 LINES = ("() => { const q = s => document.querySelector(s); const r = e => e.getBoundingClientRect();"
          " const d = q('.you .hd'); return {you: r(q('.you')).height, board: r(q('.cards')).height,"
          " links: r(q('.tlinks')).top, brand: r(q('.brand')).bottom,"
@@ -113,7 +128,8 @@ def test_table_screens_fit(server, player, k, size, night, zoom):
         if which == "river-words":
             assert words == ("two pair, Q-7" if zoom == "3" else "two pair, queens and sevens"), words
         if which == "four-raises":
-            check_raise_row(k, f"{tag} {which}", 4)
+            check_raise_row(k, f"{tag} {which}", 4 if zoom == "3" else 7)
+            check_more(k, server.url + "/play", zoom, f"{tag} {which}", 7)
         TALLEST[(size, zoom)] = max(TALLEST.get((size, zoom), (0, "")), (nat, which))
         print(f"{tag} {which}: natural height {nat}")
         k.shot(f"table-{tag}-{which}")

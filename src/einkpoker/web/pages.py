@@ -11,6 +11,7 @@ from starlette.routing import Route
 
 from einkpoker.web import career
 from einkpoker.web.accounts import client_ip, current_account, require_account
+from einkpoker.web.home import modes as home_modes
 from einkpoker.web.render import NIGHT_COOKIE, PREF_MAX_AGE, SIZE_COOKIE, SIZES, render
 from einkpoker.web.security import ip_bucket, is_secure
 
@@ -20,7 +21,8 @@ from einkpoker.web.security import ip_bucket, is_secure
 # beacon never create one: render() looks the visitor up without creating.
 def home(request):
     acct = current_account(request)
-    return render(request, "home.html", account=acct,
+    sng, cash, new = home_modes(request.app.state.store, acct.id if acct else None)
+    return render(request, "home.html", account=acct, sng=sng, cash=cash, new=new,
                   career=career.summary(request.app.state.store, acct.id) if acct else None)
 
 

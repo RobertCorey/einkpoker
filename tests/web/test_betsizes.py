@@ -30,62 +30,96 @@ def opts(view):
 
 AI = "All in"
 CASES = [
-    # --- unopened ---
-    ("UTG, 100bb", DEEP, "", [(AI, 2000), ("3bb", 60), ("2.5bb", 50), ("2bb", 40)]),
-    ("button, 100bb", DEEP, "f f f", [(AI, 2000), ("3bb", 60), ("2.5bb", 50), ("2bb", 40)]),
-    ("SB vs BB, 100bb", DEEP, "f f f f", [(AI, 2000), ("4bb", 80), ("3bb", 60), ("2.5bb", 50)]),
-    ("UTG, 30bb", [600] * 6, "", [(AI, 600), ("2.5bb", 50), ("2bb", 40)]),
-    ("SB vs BB, 30bb", [600] * 6, "f f f f", [(AI, 600), ("3bb", 60), ("2.5bb", 50)]),
-    ("UTG, 15bb", [300] * 6, "", [(AI, 300), ("2bb", 40)]),
-    ("UTG, 8bb", [160] * 6, "", [(AI, 160)]),
-    ("heads-up SB, 100bb", [2000, 2000], "", [(AI, 2000), ("3bb", 60), ("2.5bb", 50), ("2bb", 40)]),
-    ("heads-up SB, 30bb", [600, 600], "", [(AI, 600), ("2.5bb", 50), ("2bb", 40)]),
+    ("UTG, 100bb", DEEP, "",
+     "Allin=2000 5bb=100 4bb=80 3.5bb=70 3bb=60 2.5bb=50 2bb=40"),
+    ("button, 100bb", DEEP, "f f f",
+     "Allin=2000 5bb=100 4bb=80 3.5bb=70 3bb=60 2.5bb=50 2bb=40"),
+    ("SB vs BB, 100bb", DEEP, "f f f f",
+     "Allin=2000 5bb=100 4bb=80 3.5bb=70 3bb=60 2.5bb=50 2bb=40"),
+    ("UTG, 30bb", [600] * 6, "",
+     "Allin=600 4bb=80 3bb=60 2.5bb=50 2bb=40"),
+    ("SB vs BB, 30bb", [600] * 6, "f f f f",
+     "Allin=600 4bb=80 3bb=60 2.5bb=50 2bb=40"),
+    ("UTG, 15bb", [300] * 6, "",
+     "Allin=300 3bb=60 2.5bb=50 2bb=40"),
+    ("UTG, 8bb", [160] * 6, "",
+     "Allin=160"),
+    ("heads-up SB, 100bb", [2000] * 2, "",
+     "Allin=2000 5bb=100 4bb=80 3.5bb=70 3bb=60 2.5bb=50 2bb=40"),
+    ("heads-up SB, 30bb", [600] * 2, "",
+     "Allin=600 4bb=80 3bb=60 2.5bb=50 2bb=40"),
     ("SB, deep, BB has 15bb (effective stack)", [2000, 2000, 300, 2000, 2000, 2000], "f f f f",
-     [(AI, 2000), ("2bb", 40)]),
-    # --- limpers: IP 3bb, OOP 4bb, +1bb per limper ---
-    ("button iso, one limper", DEEP, "c f f", [(AI, 2000), ("5bb", 100), ("Pot", 90), ("4bb", 80)]),
-    ("button iso, two limpers", DEEP, "c c f", [(AI, 2000), ("6bb", 120), ("Pot", 110), ("5bb", 100)]),
-    ("SB iso, one limper", DEEP, "c f f f", [(AI, 2000), ("6bb", 120), ("5bb", 100), ("Pot", 80)]),
-    ("BB iso, one limper and the SB", DEEP, "c f f f c", [(AI, 2000), ("7bb", 140), ("6bb", 120), ("Pot", 80)]),
-    ("BB vs a completed SB is in position", DEEP, "f f f f c", [(AI, 2000), ("5bb", 100), ("4bb", 80), ("Pot", 60)]),
-    ("iso at 15bb", [300] * 6, "c f f", [(AI, 300), ("4bb", 80)]),
-    # --- facing an open: 3x IP, 4x OOP, + one open per caller ---
-    ("button vs UTG open", DEEP, "r 50 f f", [(AI, 2000), ("4x", 200), ("Pot", 180), ("3x", 150)]),
-    ("BB vs button open", DEEP, "f f f r 50 f", [(AI, 2000), ("4x", 200), ("Pot", 160), ("3x", 150)]),
-    # SB opens 3bb; the BB is in position, and Pot (to 180) lands on 3x, so only 3x stays
-    ("BB vs SB open is in position", DEEP, "f f f f r 60", [(AI, 2000), ("4x", 240), ("3x", 180)]),
-    ("button squeeze, one caller", DEEP, "r 50 f c", [(AI, 2000), ("4x", 250), ("Pot", 230), ("3x", 200)]),
-    ("vs a min-raise, 3x is 6bb", DEEP, "r 40 f f", [(AI, 2000), ("4x", 160), ("Pot", 150), ("3x", 120)]),
-    ("facing an open at 25bb", [500] * 6, "r 50 f f", [(AI, 500)]),
-    # --- facing a 3-bet: 2.2x IP / 2.5x OOP as the default ---
-    ("UTG opener vs button 3-bet (OOP)", DEEP, "r 50 f f r 150 f f", [(AI, 2000), ("2.5x", 380), ("2.2x", 330)]),
-    ("button opener vs SB 3-bet (IP)", DEEP, "f f f r 50 r 200 f", [(AI, 2000), ("2.5x", 500), ("2.2x", 440)]),
-    ("facing a 3-bet at 50bb", [1000] * 6, "r 50 f f r 150 f f", [(AI, 1000)]),
-    ("facing a 4-bet", DEEP, "r 50 f f r 150 f f r 380", [(AI, 2000)]),
-    # --- postflop, first to bet ---
-    ("flop c-bet", DEEP, "f f f r 50 f c k", [(AI, 1950), ("Pot", 110), ("75%", 80), ("33%", 40)]),
+     "Allin=2000 3bb=60 2.5bb=50 2bb=40"),
+    ("button iso, one limper", DEEP, "c f f",
+     "Allin=2000 8bb=160 6bb=120 5bb=100 Pot=90 4bb=80 3bb=60"),
+    ("button iso, two limpers", DEEP, "c c f",
+     "Allin=2000 9bb=180 7bb=140 6bb=120 Pot=110 5bb=100 4bb=80"),
+    ("SB iso, one limper", DEEP, "c f f f",
+     "Allin=2000 9bb=180 7bb=140 6bb=120 5bb=100 Pot=80"),
+    ("BB iso, one limper and the SB", DEEP, "c f f f c",
+     "Allin=2000 10bb=200 8bb=160 7bb=140 6bb=120 5bb=100 Pot=80"),
+    ("BB vs a completed SB is in position", DEEP, "f f f f c",
+     "Allin=2000 8bb=160 6bb=120 5bb=100 4bb=80 Pot=60"),
+    ("iso at 15bb", [300] * 6, "c f f",
+     "Allin=300 5bb=100 4bb=80"),
+    ("button vs UTG open", DEEP, "r 50 f f",
+     "Allin=2000 5x=250 4x=200 Pot=180 3x=150 2.5x=130"),
+    ("BB vs button open", DEEP, "f f f r 50 f",
+     "Allin=2000 5x=250 4x=200 3.5x=180 3x=150 2.5x=130"),
+    ("BB vs SB open is in position", DEEP, "f f f f r 60",
+     "Allin=2000 5x=300 4x=240 3.5x=210 3x=180 2.5x=150"),
+    ("button squeeze, one caller", DEEP, "r 50 f c",
+     "Allin=2000 5x=300 4x=250 Pot=230 3x=200 2.5x=180"),
+    ("vs a min-raise, 3x is 6bb", DEEP, "r 40 f f",
+     "Allin=2000 5x=200 4x=160 3.5x=140 3x=120 2.5x=100"),
+    ("facing an open at 25bb", [500] * 6, "r 50 f f",
+     "Allin=500 3x=150 2.5x=130"),
+    ("UTG opener vs button 3-bet (OOP)", DEEP, "r 50 f f r 150 f f",
+     "Allin=2000 3x=450 2.5x=380 2.2x=330"),
+    ("button opener vs SB 3-bet (IP)", DEEP, "f f f r 50 r 200 f",
+     "Allin=2000 3x=600 2.5x=500 2.2x=440"),
+    ("facing a 3-bet at 50bb", [1000] * 6, "r 50 f f r 150 f f",
+     "Allin=1000 2.2x=330"),
+    ("facing a 4-bet", DEEP, "r 50 f f r 150 f f r 380",
+     "Allin=2000 2.2x=840"),
+    ("flop c-bet", DEEP, "f f f r 50 f c k",
+     "Allin=1950 200%=220 150%=170 Pot=110 75%=80 50%=60 33%=40 25%=30"),
     ("turn barrel", DEEP, "f f f r 50 f c k r 80 c k",
-     [(AI, 1870), ("150%", 400), ("75%", 200), ("33%", 90)]),
+     "Allin=1870 200%=540 150%=400 Pot=280 75%=200 50%=140 33%=90 25%=70"),
     ("river bet, 200bb", [4000] * 6, "f f f r 50 f c k r 80 c k r 200 c k",
-     [(AI, 3670), ("150%", 1000), ("75%", 500), ("33%", 220)]),
-    ("river bet, 100bb: 150% would leave under half a pot behind", DEEP, "f f f r 50 f c k r 80 c k r 200 c k",
-     [(AI, 1670), ("75%", 500), ("33%", 220)]),
-    ("flop donk (BB first)", DEEP, "f f f r 50 f c", [(AI, 1950), ("Pot", 110), ("75%", 80), ("33%", 40)]),
+     "Allin=3670 200%=1340 150%=1000 Pot=680 75%=500 50%=340 33%=220 25%=170"),
+    ("river bet, 100bb: Pot and up would leave under half a pot behind", DEEP, "f f f r 50 f c k r 80 c k r 200 c k",
+     "Allin=1670 75%=500 50%=340 33%=220 25%=170"),
+    ("flop donk (BB first)", DEEP, "f f f r 50 f c",
+     "Allin=1950 200%=220 150%=170 Pot=110 75%=80 50%=60 33%=40 25%=30"),
     ("limped pot: 33% is below the minimum, so Min", DEEP, "f f f f c k",
-     [(AI, 1980), ("Pot", 40), ("75%", 30), ("Min", 20)]),
-    # --- postflop, facing a bet: 3x, 2.5x, Pot ---
-    ("facing a flop bet", DEEP, "f f f r 50 f c r 40", [(AI, 1950), ("Pot", 230), ("3x", 120), ("2.5x", 100)]),
-    ("check-raise a c-bet", DEEP, "f f f r 50 f c k r 40", [(AI, 1950), ("Pot", 230), ("3x", 120), ("2.5x", 100)]),
-    # --- postflop, facing a raise: 2.2x, Pot ---
-    ("facing a raise", DEEP, "f f f r 50 f c k r 40 r 120", [(AI, 1950), ("Pot", 470), ("2.2x", 260)]),
-    # --- short and committed ---
-    ("3-bet pot flop: the commit rule leaves 33% only", [1000] * 6, "f f f r 50 r 200 f c k",
-     [(AI, 800), ("33%", 140)]),
-    ("facing a flop bet with 10bb behind: All in only", [300] * 6, "f f f r 50 f c r 40", [(AI, 250)]),
+     "Allin=1980 200%=80 150%=60 Pot=40 75%=30 Min=20"),
+    ("facing a flop bet", DEEP, "f f f r 50 f c r 40",
+     "Allin=1950 Pot=230 5x=200 4x=160 3x=120 2.5x=100 2x=80"),
+    ("check-raise a c-bet", DEEP, "f f f r 50 f c k r 40",
+     "Allin=1950 Pot=230 5x=200 4x=160 3x=120 2.5x=100 2x=80"),
+    ("facing a raise", DEEP, "f f f r 50 f c k r 40 r 120",
+     "Allin=1950 Pot=470 3x=360 2.5x=300 2.2x=260"),
+    ("3-bet pot flop: the commit rule leaves the small ones", [1000] * 6, "f f f r 50 r 200 f c k",
+     "Allin=800 50%=220 33%=140 25%=110"),
+    ("facing a flop bet with 10bb behind: only 2x leaves anything", [300] * 6, "f f f r 50 f c r 40",
+     "Allin=250 2x=80"),
 ]
 @pytest.mark.parametrize("name,stacks,acts,want", CASES, ids=[c[0] for c in CASES])
 def test_spec_rows(name, stacks, acts, want):
-    assert opts(spot(stacks, acts)) == want
+    row = opts(spot(stacks, acts))
+    assert " ".join(f"{label.replace(' ', '')}={to}" for label, to in row) == want
+
+
+@pytest.mark.parametrize("acts,want", [
+    ("", ["3bb", "2.5bb", "2bb"]), ("r 50 f f", ["4x", "Pot", "3x"]), ("f f f r 50 f c k", ["Pot", "75%", "33%"]),
+    ("f f f r 50 f c k r 80 c k", ["150%", "75%", "33%"]), ("f f f r 50 f c r 40", ["Pot", "3x", "2.5x"])])
+def test_the_short_row_keeps_the_likeliest_sizes(acts, want):
+    """The larger text sizes have room for one row: All in and the three likeliest presets."""
+    v = spot(DEEP, acts)
+    few = betsizes.raise_options(v, v["legal"], v["bb"], betsizes.FEW)
+    assert [label for label, _ in few] == [AI] + want
+    assert set(few) <= set(opts(v))
 
 
 def test_no_raise_row_when_raising_is_closed():
@@ -108,9 +142,10 @@ def test_labels_and_amount_lines():
     v = spot(DEEP, "f f f r 50 f c k")
     rows = tableview.raise_buttons(v)
     assert [(r["label"], r["amount"]) for r in rows] == [
-        (AI, "1,950"), ("Pot", "bet 110"), ("75%", "bet 80"), ("33%", "bet 40")]
+        (AI, "1,950"), ("200%", "bet 220"), ("150%", "bet 170"), ("Pot", "bet 110"), ("75%", "bet 80"),
+        ("50%", "bet 60"), ("33%", "bet 40"), ("25%", "bet 30")]
     rows = tableview.raise_buttons(spot(DEEP, "r 50 f f"))
-    assert rows[-1]["amount"] == "to 150" and rows[0]["amount"] == "2,000"
+    assert rows[-1]["amount"] == "to 130" and rows[0]["amount"] == "2,000"
 
 
 def test_rounding():
@@ -154,7 +189,7 @@ def test_properties_over_random_spots():
             continue
         seen += 1
         lo, hi = lg["min_raise_to"], lg["max_raise_to"]
-        assert 1 <= len(o) <= 4
+        assert 1 <= len(o) <= 1 + betsizes.MOST
         assert o[0] == (AI, hi)
         tos = [to for _, to in o]
         assert len(set(tos)) == len(tos)
@@ -168,7 +203,7 @@ def test_properties_over_random_spots():
                 gap = v["bb"] / 2 if v["street"] == "preflop" else 0.1 * max(a, b)
                 assert abs(a - b) >= gap if v["street"] == "preflop" else abs(a - b) > gap
     assert seen > 1000
-    assert {"Min", "Pot", "33%", "75%", "3x", "2.5bb"} <= labels
+    assert {"Min", "Pot", "25%", "33%", "50%", "75%", "200%", "3x", "5x", "2.5bb", "5bb"} <= labels
 
 
 def test_buttons_are_legal_actions():
