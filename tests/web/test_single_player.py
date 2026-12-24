@@ -131,7 +131,7 @@ def tiles(html):
 def test_home_has_every_way_to_play(client):
     t = client.get("/").text
     assert "Single-player" in t and "All other players are bots" in t
-    assert tiles(t) == {"/deck": ("Adventure", "0 of 2 finished"), "/cup": ("Cup", "0 of 3 won"),
+    assert tiles(t) == {"/deck": ("Adventure", "0 of 3 finished"), "/cup": ("Cup", "0 of 3 won"),
                         "/tower": ("Tower", "0 of 3 won"), "/mix": ("Mix it up", "0 of 6 won"),
                         "/cash": ("Cash night", "0 of 5 beaten"), "/play": ("Sit and go", "No wins yet")}
     assert re.findall(r'class="tile pri" href="([^"]+)"', t) == ["/play"]  # the main button is always the sit-and-go
@@ -141,7 +141,7 @@ def test_home_offers_to_resume_what_is_running(client):
     install(client, cash_states.short_your_turn, cash_states)
     install(client, states.four_raises_turn)
     t = client.get("/").text
-    assert "Single-player" not in t and "0 of 26 challenges beaten" in t and t.count("data-running") == 2
+    assert "Single-player" not in t and "0 of 27 challenges beaten" in t and t.count("data-running") == 2
     assert tiles(t)["/cash"][1] == tiles(t)["/play"][1] == "Resume"
     assert tiles(t)["/cup"][1] == "0 of 3 won"
 
@@ -155,9 +155,9 @@ def test_home_says_when_everything_is_beaten(client):
     for m, keys in (("cup", modes.CUPS), ("tower", modes.TOWERS), ("mix", modes.TWISTS)):
         p[m]["won"] = dict.fromkeys(keys, 1)
     store.save_game(aid, match.PROGRESS_KIND, p)
-    store.save_game(aid, deck.PROGRESS_KIND, {"melville": {"won": 1}})
+    store.save_game(aid, deck.PROGRESS_KIND, {w: {"won": 1} for w in deck.GAMES})
     store.save_game(aid, cash.STATS_KIND, {"won": {str(bb): 1 for _, bb in cash.STAKES[:-1]}})
-    assert "25 of 26 challenges beaten" in client.get("/").text
+    assert "26 of 27 challenges beaten" in client.get("/").text
     store.save_game(aid, cash.STATS_KIND, {"won": {str(bb): 1 for _, bb in cash.STAKES}})
     t = client.get("/").text
-    assert "all 26 challenges" in t and tiles(t)["/deck"][1] == "2 of 2 finished"
+    assert "all 27 challenges" in t and tiles(t)["/deck"][1] == "3 of 3 finished"

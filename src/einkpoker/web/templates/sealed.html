@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{# Sealed bids (sealed_bids.view): a prize to bid for, with the last one's result above it, or the end of the game. #}
+{% block title %}Sealed bids · Einkpoker{% endblock %}
+{% block main %}
+<div data-hand="{{ t.hand }}" data-seq="{{ t.seq }}">
+<table class="kv pts">
+<tr><th>You</th><td>{{ t.you }}</td></tr>
+<tr><th>{{ t.name }}</th><td>{{ t.him }}</td></tr>
+</table>
+{% if t.last %}
+<p class="story">{{ t.last }}</p>
+{% endif %}
+{% if t.over %}
+<h1>{{ "You win" if t.won else "Nobody wins" if t.you == t.him else t.name ~ " wins" }}</h1>
+<p><b>{{ t.word[0] }}:</b> {{ t.word[1] }}</p>
+{% else %}
+<p class="prize"><b class="mono">{{ t.prize }}</b> is up, worth {{ t.worth }}{% if t.carry %}<span class="zh"> with the {{ t.carry }} riding on it</span>{% endif %}.</p>
+<p class="story">{{ t.said }}</p>
+<p class="small left">{{ t.name }}'s cards<span class="held">{% for r in t.his %}<i>{{ r or "·" }}</i>{% endfor %}</span></p>
+{% if t.sly %}<p class="small zh">An ace beats a king.</p>{% endif %}
+{% endif %}
+</div>
+{% endblock %}
+{% block bar %}
+<form method="post" action="{{ here }}/{{ "next" if t.over else "act" }}">
+{{ csrf_field }}<input type="hidden" name="game" value="{{ t.id }}"><input type="hidden" name="seq" value="{{ t.seq }}">
+{% if t.over %}
+<div class="rt"><button class="btn pri wide" type="submit">Continue</button></div>
+{% else %}
+{% for part in (t.cards[:6], t.cards[6:]) %}
+<div class="rt bids">{% for c in part %}{% if c.ok %}<button class="btn bd" type="submit" name="a" value="{{ c.card }}" aria-label="Bid {{ c.rank }}">{{ c.rank }}</button>{% else %}<span class="btn bd shut"></span>{% endif %}{% endfor %}</div>
+{% endfor %}
+<div class="rt"><a class="btn" href="/deck">Leave</a><a class="btn" href="{{ here }}/how">Rules</a><button class="btn pri" type="submit" name="a" value="{{ t.even.card }}">Bid {{ t.even.rank }}</button></div>
+{% endif %}
+</form>
+{% endblock %}

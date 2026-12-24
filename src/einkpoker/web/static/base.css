@@ -135,18 +135,8 @@ table.kv { border-collapse: collapse; margin: 0 0 12px; }
 .z2 .stop, .z3 .stop { font-size: 18px; padding: 2px 10px; min-height: 36px; margin-bottom: 4px; }
 .z2 .floors td, .z3 .floors td { padding: 4px 8px; font-size: 19px; }
 .z3 .pair, .z3 .kv td.tx { font-size: 18px; }
-/* The Short Deck (deck.py). Reading: the author's words upright, ours slanted, and two unseen links over the page that
-   turn it, the left third back and the rest forward. */
-.read { position: relative; min-height: 510px; }
-.z1 .read { min-height: 455px; } .z2 .read { min-height: 395px; } .z3 .read { min-height: 360px; }
-.read p { margin: 0 0 10px; }
-.read .us { font-style: italic; }
-.read .cut { text-align: center; }
-.tz { position: absolute; top: 0; bottom: 0; }
-.tzb { left: 0; width: 30%; } .tzf { left: 30%; right: 0; }
-.turn { -webkit-align-items: center; align-items: center; }
-.turn .pn { margin: 0 auto 0 0; }
-.z2 .six, .z3 .six { margin-bottom: 6px; }
+/* The Short Deck (deck.py). */
+.z2 .six, .z3 .six { margin-bottom: 4px; } .z3 .sty { padding: 4px 12px; margin-bottom: 6px; }
 .z3 .story { margin-bottom: 6px; }
 /* The dice. */
 .dice { height: 66px; margin: 0 0 8px; }
@@ -162,4 +152,22 @@ table.kv { border-collapse: collapse; margin: 0 0 12px; }
 .z2 .bd, .z3 .bd { min-width: 54px; min-height: 48px; padding: 8px 2px; font-size: 20px; }
 .z2 .bids + .rt:not(.bids) .btn, .z3 .bids + .rt:not(.bids) .btn { min-width: 0; padding: 10px 12px; }
 .z2 .die, .z3 .die { width: 48px; height: 48px; } .z2 .dice, .z3 .dice { height: 52px; margin: 0 0 4px; }
-.z2 .said, .z3 .said { min-height: 0; margin: 6px 0; font-size: 20px; line-height: 1.3; }
+.z2 .said, .z3 .said { min-height: 0; margin: 4px 0; font-size: 18px; line-height: 1.25; }
+/* Sealed bids. */
+.pts { margin: 0 0 8px; }
+.prize { font-size: 28px; }
+.held i { display: inline-block; min-width: 28px; text-align: center; font-style: normal; font-size: 22px; font-weight: bold; }
+.held { display: block; }
+.z1 .prize, .z2 .prize, .z3 .prize { font-size: 22px; margin: 0 0 6px; } .z1 .left, .z2 .left, .z3 .left { margin: 0; }
+/* The liar's dice table, and how to play. */
+.ring { width: 100%; border-collapse: collapse; margin-bottom: 10px; } .z2 .ring, .z3 .ring { margin-bottom: 4px; }
+.ring th { text-align: left; white-space: nowrap; padding: 0 12px 0 0; }
+.ring td, .ring th { height: 56px; border-bottom: 1px solid currentColor; font-size: 20px; line-height: 1.2; }
+.ring .nd { white-space: nowrap; padding-right: 12px; } .ring .out th { font-weight: normal; }
+.dice { display: block; } .dice.sm { height: 44px; margin: 0; }
+.dice.sm .die { width: 40px; height: 40px; margin: 2px 8px 0 0; }
+.scene { margin: 0 0 14px; } .z2 .scene, .z3 .scene { margin: 0 0 6px; font-size: 18px; line-height: 1.25; }
+.how p { margin: 0 0 12px; } .how .dice.sm { margin: 0 0 12px; }
+.z1 .how p { margin: 0 0 8px; } .z2 .how p, .z3 .how p { margin: 0 0 6px; font-size: 19px; line-height: 1.25; }
+.z1 .ring td, .z1 .ring th { font-size: 18px; height: 48px; }
+.z2 .ring td, .z3 .ring td, .z2 .ring th, .z3 .ring th { font-size: 16px; height: 40px; line-height: 1.15; }
