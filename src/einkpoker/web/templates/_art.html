@@ -1,0 +1,52 @@
+{# Line art for the home page's tiles. Drawn in the tile's own ink and paper (--ink, --paper), so it inverts with the
+   main button and at night. #}
+{% macro art(key) %}
+<svg class="art" viewBox="0 0 150 96" aria-hidden="true">
+{% if key == "adventure" %}
+<circle class="p" cx="122" cy="20" r="10"/>
+<path class="p" d="M2 84 L46 22 L66 48 L86 14 L132 84 Z"/>
+<path class="i" d="M46 22 L35 38 L43 35 L49 42 L57 36 Z M86 14 L73 33 L82 30 L88 38 L98 32 Z"/>
+<path class="l" d="M2 84 H148 M8 91 H142"/>
+<path class="l t" d="M16 84 V94 M34 84 V94 M52 84 V94 M70 84 V94 M88 84 V94 M106 84 V94 M124 84 V94"/>
+<path class="i" d="M56 58 H72 V62 H88 V54 H94 V62 H98 V76 H56 Z"/>
+<path class="e" d="M60 62 H68 V69 H60 Z"/>
+<path class="i" d="M26 62 H52 V76 H26 Z"/><path class="e" d="M30 65 H37 V71 H30 Z M41 65 H48 V71 H41 Z"/>
+<circle class="p" cx="34" cy="79" r="4"/><circle class="p" cx="46" cy="79" r="4"/><circle class="p" cx="63" cy="79" r="4"/><circle class="p" cx="77" cy="79" r="4"/><circle class="p" cx="90" cy="79" r="4"/>
+<circle class="p" cx="98" cy="46" r="4"/><circle class="p" cx="108" cy="39" r="5"/>
+{% elif key == "cup" %}
+<path class="l" d="M50 20 H34 C32 38 40 48 56 50 M100 20 H116 C118 38 110 48 94 50"/>
+<path class="p" d="M48 10 H102 C102 42 94 58 75 60 C56 58 48 42 48 10 Z"/>
+<path class="i" d="M75 20 L79 30 L90 30 L81 37 L84 47 L75 41 L66 47 L69 37 L60 30 L71 30 Z"/>
+<path class="i" d="M71 60 H79 V74 H71 Z"/><path class="p" d="M58 74 H92 V82 H58 Z"/><path class="i" d="M50 82 H100 V92 H50 Z"/>
+<path class="l t" d="M16 16 V28 M10 22 H22 M134 52 V64 M128 58 H140 M20 62 V70 M16 66 H24 M128 12 V20 M124 16 H132"/>
+{% elif key == "tower" %}
+<path class="l t" d="M8 30 H34 M14 36 H42 M108 20 H138 M114 26 H144 M112 58 H136"/>
+<path class="i" d="M75 2 V16 H73 V2 Z"/><path class="i" d="M75 2 L92 7 L75 12 Z"/>
+<path class="p" d="M54 28 V16 H62 V21 H70 V16 H80 V21 H88 V16 H96 V28 Z"/>
+<path class="p" d="M59 28 H91 L97 88 H53 Z"/>
+<path class="l" d="M57 46 H93 M55 66 H95"/>
+<path class="i" d="M71 42 V36 C71 31 79 31 79 36 V42 Z M62 61 V55 C62 50 70 50 70 55 V61 Z M80 61 V55 C80 50 88 50 88 55 V61 Z M69 88 V78 C69 70 81 70 81 78 V88 Z"/>
+<path class="l" d="M20 89 H130"/>
+<path class="i" d="M28 88 L36 72 L44 88 Z M106 88 L115 68 L124 88 Z"/>
+{% elif key == "mix" %}
+<g transform="rotate(-16 50 52)"><rect class="p" x="30" y="20" width="44" height="62" rx="5"/><path class="l t" d="M37 27 L67 75 M67 27 L37 75 M52 27 L37 51 L52 75 L67 51 Z"/></g>
+<g transform="rotate(10 88 50)"><rect class="p" x="66" y="16" width="46" height="66" rx="5"/><path class="l q" d="M79 39 C79 26 99 26 99 39 C99 48 89 47 89 57"/><circle class="i" cx="89" cy="67" r="4"/></g>
+<path class="l" d="M124 24 C140 36 140 60 126 72 M22 78 C8 66 8 40 20 28"/>
+<path class="i" d="M118 78 L122 64 L132 74 Z M27 20 L24 34 L13 25 Z"/>
+{% elif key == "cash" %}
+<path class="i" d="M118 6 C104 10 100 28 112 36 C120 42 132 38 135 30 C124 34 112 22 118 6 Z"/>
+<path class="l t" d="M88 10 V18 M84 14 H92 M22 14 V22 M18 18 H26 M54 6 V12 M51 9 H57"/>
+{% for x, n in ((26, 3), (62, 5), (98, 2)) %}{% for i in range(n) %}
+<path class="p" d="M{{ x - 16 }} {{ 82 - i * 10 }} V{{ 76 - i * 10 }} A16 6 0 0 1 {{ x + 16 }} {{ 76 - i * 10 }} V{{ 82 - i * 10 }} A16 6 0 0 1 {{ x - 16 }} {{ 82 - i * 10 }} Z"/><path class="i" d="M{{ x - 6 }} {{ 80 - i * 10 }} H{{ x + 6 }} V{{ 87 - i * 10 }} H{{ x - 6 }} Z"/>
+{% endfor %}<ellipse class="p" cx="{{ x }}" cy="{{ 86 - n * 10 }}" rx="16" ry="6"/>{% endfor %}
+<path class="l" d="M4 91 H146"/>
+{% else %}
+<ellipse class="p" cx="75" cy="56" rx="58" ry="30"/><ellipse class="l t" cx="75" cy="56" rx="48" ry="22"/>
+{% for x, y in ((75, 14), (124, 26), (26, 26), (132, 72), (18, 72)) %}
+<circle class="i" cx="{{ x }}" cy="{{ y }}" r="8"/>
+{% endfor %}
+<rect class="p" x="46" y="44" width="16" height="23" rx="2"/><rect class="p" x="67" y="44" width="16" height="23" rx="2"/><rect class="p" x="88" y="44" width="16" height="23" rx="2"/>
+<text x="54" y="61">A</text><text x="75" y="61">K</text><text x="96" y="61">Q</text>
+{% endif %}
+</svg>
+{% endmacro %}

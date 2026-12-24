@@ -190,12 +190,12 @@ def test_leaving_mid_hand_folds_first_and_credits_chips_behind(client):
     behind = h.stacks[HERO]
     before = bankroll(client)
     r = leave(client, t)
-    assert r.url.path == "/cash" and saved(client) is None
+    assert r.url.path == "/cash/over" and "got up early" in r.text and saved(client) is None
     assert bankroll(client) == before + behind  # the chips already in the pot are lost with the fold
     rows = store_of(client).ledger(aid(client))
     assert (rows[0]["delta"], rows[0]["reason"], rows[0]["ref"]) == (behind, "cash_out", g["id"])
     t = client.get("/cash").text
-    assert "Last session, 2/4: 1 hand" in t and f"You left with {behind:,}" in t
+    assert "Last night, 2/4: 1 hand" in t and f"You left with {behind:,}" in t
     assert "Sit at 2/4" in t
 
 
@@ -205,6 +205,95 @@ def test_leave_from_another_table_leaves_nothing(client):
     fs, _ = forms(client.get("/cash").text)
     client.post("/cash/leave", data=dict(fs["/cash/leave"][1], game="feedfacefeedface"))
     assert saved(client) == g
+
+
+# --- the night -----------------------------------------------------------------------------------------------------
+def last_hand(c, net=40):
+    """Sit, then make it the night's last hand, already finished, with you `net` ahead."""
+    sit(c)
+    g = saved(c)
+    h = engine.Hand.from_dict(g["hand"])
+    cash.finish_for_leaving(g, h, random.Random(0))
+    g["hand"], g["phase"], g["hand_no"], g["net"] = h.to_dict(), "result", g["until"], net
+    install(c, g)
+    return g
+
+
+def test_a_night_plays_out_and_ends(client):
+    """Tap the main button all night: it ends on the night's last hand, and the chips come back."""
+    client.get("/")
+    store_of(client).add_chips(aid(client), 20_000, "bonus")
+    sit(client)
+    r = client.get("/cash")
+    for _ in range(2000):
+        if "data-night-over" in r.text:
+            break
+        g = saved(client)
+        assert g["hand_no"] <= cash.NIGHT_HANDS
+        assert (">Cash out<" in r.text) == (g["hand_no"] == cash.NIGHT_HANDS and g["phase"] == "result")
+        r = tap(client, r.text)
+    assert r.url.path == "/cash/over" and 'data-night-over="whole"' in r.text and saved(client) is None
+    last = store_of(client).load_game(aid(client), cash.STATS_KIND)["last"]
+    assert last["hands"] == cash.NIGHT_HANDS and last["beat"] == (last["net"] > 0)
+    assert bankroll(client) == granted(client) + last["net"]
+
+
+def test_no_hand_is_dealt_after_the_last(client):
+    g = last_hand(client)
+    fs, buttons = forms(client.get("/cash").text)
+    assert [b[0] for b in buttons if "pri" in b[3].split()] == ["/cash/leave"]
+    for path in ("/cash/next", "/cash/topup"):
+        client.post(path, data=fs["/cash/leave"][1])
+        assert saved(client) == g
+
+
+def test_busting_on_the_last_hand_ends_the_night_without_a_rebuy(client):
+    sit(client)
+    g = saved(client)
+    h = engine.new_hand([400] * 6, 3, 2, 4, list(range(52)))
+    g["until"], g["stacks"], g["hand_no"] = 7, [400] * 6, 7
+    for _ in range(6):
+        engine.act(h, h.to_act, "raise", 400) if h.to_act == HERO else engine.act(h, h.to_act, "call")
+    assert h.finished
+    h.stacks[1] += h.stacks[HERO]
+    h.stacks[HERO] = 0
+    cash.advance(g, h, random.Random(0), "off", cash.Wallet(store_of(client), aid(client), False))
+    assert g["phase"] == "result" and g["stacks"][HERO] == 0
+
+
+def test_a_whole_night_ahead_beats_the_room_once(client):
+    last_hand(client)
+    t = tap(client, client.get("/cash").text).text
+    assert "You finished 40 ahead" in t and "beaten the 2/4 room. That\'s 1 of 5" in t.replace("&#39;", "'")
+    assert "1 of 5 beaten" in client.get("/").text and "1 of 5 so far (2/4)" in client.get("/cash").text
+    assert "Cash rooms beaten" in client.get("/profile?p=5").text
+    last_hand(client)
+    assert "2/4 room again" in tap(client, client.get("/cash").text).text
+    assert "1 of 5 beaten" in client.get("/").text
+
+
+def test_a_losing_night_beats_nothing(client):
+    last_hand(client, net=-40)
+    assert "You finished 40 down" in tap(client, client.get("/cash").text).text
+    assert "0 of 5 beaten" in client.get("/").text
+
+
+def test_a_table_from_before_nights_keeps_its_chips_and_gets_a_whole_night(client):
+    sit(client)
+    g = saved(client)
+    del g["until"]
+    g["v"], g["hand_no"] = 2, 312
+    install(client, g)
+    before = bankroll(client)
+    assert "60 to go" in client.get("/cash").text
+    m = saved(client)
+    assert m["until"] == 372 and m["stacks"] == g["stacks"] and m["hand"] == g["hand"] and bankroll(client) == before
+
+
+def test_the_night_over_page_needs_a_night(client):
+    assert client.get("/cash/over").url.path == "/cash"
+    store_of(client).save_game(aid(client), cash.STATS_KIND, {"last": {"stake": "2/4", "line": "x", "out": 1}})
+    assert client.get("/cash/over").url.path == "/cash"  # left before there were nights
 
 
 # --- the ledger over many hands --------------------------------------------------------------------------------------
@@ -219,9 +308,10 @@ def random_pick(rng):
 
 
 @pytest.mark.parametrize("seed,seats", [(0, 6), (1, 2)])
-def test_ledger_balances_over_many_hands(client, seed, seats):
+def test_ledger_balances_over_many_hands(client, monkeypatch, seed, seats):
     """Random taps (raises, top-ups, rebuys included) for 200+ hands: after every tap the bankroll plus your chips at
     the table is what you were given plus what you've won, and leaving settles it exactly."""
+    monkeypatch.setattr(cash, "NIGHT_HANDS", 10_000)  # one long night
     client.get("/")
     store_of(client).add_chips(aid(client), 20_000, "bonus")  # random taps shove a lot: room for rebuys
     sit(client, bb=2, seats=seats)
@@ -252,7 +342,7 @@ def test_ledger_balances_over_many_hands(client, seed, seats):
     g = saved(client)
     if seats == 6:  # heads-up, one bot that's winning may well sit all session
         assert len(names) > g["n"] - 1, "no bot ever left the table"
-    assert f"{g['hands']} hands" in r.text and "bb/100" in r.text
+    assert f"{g['hands']} hands" in r.text and "to go" in r.text
     end = g["stacks"][HERO]
     h = engine.Hand.from_dict(g["hand"])
     if not h.finished:
@@ -489,7 +579,7 @@ def test_session_line():
     g = {"hands": 49, "net": -340, "bb": 4}
     assert cash.session_line(g) == "49 hands · -340 (-85 bb)"
     g = {"hands": 120, "net": 2400, "bb": 10}
-    assert cash.session_line(g) == "120 hands · +2,400 (+240 bb) · +200.0 bb/100"
+    assert cash.session_line(g) == "120 hands · +2,400 (+240 bb)"
 
 
 def test_raise_options_interface():
@@ -519,9 +609,10 @@ def test_history_pages_count_wrapped_rows():
     assert all(len(p) <= 5 for p in pages) and sum(len(p) for p in pages) == 12
 
 
-def test_deck_hash_on_the_cash_table_is_checked_against_the_same_hand(client):
+def test_deck_hash_on_the_cash_table_is_checked_against_the_same_hand(client, monkeypatch):
     """As on the sit-and-go: the last-hand deck check names the # shown for that hand, or says it wasn't shown."""
     from test_game import check_deck_hashes
+    monkeypatch.setattr(cash, "NIGHT_HANDS", 10_000)  # auto-fold gets through a night in a few taps
     client.get("/cash/options")
     client.post("/cash/options", data={"csrf": csrf(client), "topup": "1"})
     client.post("/play/autofold", data={"csrf": csrf(client), "style": "nit", "back": "/cash"})

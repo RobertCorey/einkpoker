@@ -61,6 +61,11 @@
 {% if cash.rebuy %}<div class="rt offer"><span class="ot">Refill: {{ chips(cash.refill) }} free chips</span><button class="btn" type="submit" form="rf">Claim</button></div>{% endif %}
 {% endif %}
 <div class="rt">{% if cash.rebuy %}<button class="btn" type="submit" form="lv">Leave</button><button class="btn pri wide" type="submit" form="tu">{{ cash.rebuy }}</button>{% elif cash.refill %}<button class="btn leave" type="submit" form="lv">Leave table</button><button class="btn pri wide two" type="submit" form="rf">Claim refill<br><span class="amt">{{ chips(cash.refill) }} free chips</span></button>{% else %}<button class="btn pri wide leave" type="submit" form="lv">Leave table</button>{% endif %}</div>
+{% elif cash and cash.done %}
+<form method="post" action="/cash/leave">
+{{ ids }}
+<div class="rt"><a class="btn" href="/cash/last">Last hand</a><button class="btn pri wide" type="submit">Cash out</button></div>
+</form>
 {% else %}
 <form method="post" action="{{ base }}/next">
 {{ ids }}

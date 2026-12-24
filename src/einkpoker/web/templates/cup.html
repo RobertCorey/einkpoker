@@ -19,6 +19,6 @@
 {% block bar %}
 <form method="post" action="/cup/start">
 {{ csrf_field }}
-<div class="rt"><a class="btn" href="/modes">Modes</a><a class="btn" href="/cup/quit">Quit</a><button class="btn pri wide" type="submit" name="go" value="{{ step }}">Sit down</button></div>
+<div class="rt"><a class="btn" href="/">Home</a><a class="btn" href="/cup/quit">Quit</a><button class="btn pri wide" type="submit" name="go" value="{{ step }}">Sit down</button></div>
 </form>
 {% endblock %}

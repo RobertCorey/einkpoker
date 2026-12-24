@@ -9,9 +9,9 @@ from datetime import datetime, timezone
 from starlette.responses import PlainTextResponse, RedirectResponse, Response
 from starlette.routing import Route
 
-from einkpoker.web import career, match
+from einkpoker.web import career, cash, match
+from einkpoker.web import home as menu
 from einkpoker.web.accounts import client_ip, current_account, require_account
-from einkpoker.web.home import modes as home_modes
 from einkpoker.web.render import NIGHT_COOKIE, PREF_MAX_AGE, SIZE_COOKIE, SIZES, render
 from einkpoker.web.security import ip_bucket, is_secure
 
@@ -21,9 +21,9 @@ from einkpoker.web.security import ip_bucket, is_secure
 # beacon never create one: render() looks the visitor up without creating.
 def home(request):
     acct = current_account(request)
-    sng, cash, new = home_modes(request.app.state.store, acct.id if acct else None)
-    return render(request, "home.html", account=acct, sng=sng, cash=cash, new=new,
-                  career=career.summary(request.app.state.store, acct.id) if acct else None)
+    store = request.app.state.store
+    return render(request, "home.html", account=acct, **menu.context(store, acct.id if acct else None),
+                  career=career.summary(store, acct.id) if acct else None)
 
 
 PROFILE_PAGES = ("Overview", "Cash", "Sit and go", "Trophies", "Modes")
@@ -39,7 +39,9 @@ def profile(request):
         p = 1
     p = min(max(p, 1), len(PROFILE_PAGES))
     return render(request, "profile.html", account=acct, since=since, page=p, pages=PROFILE_PAGES,
-                  signed=career.signed, records=match.records(store, acct.id), **career.profile(store, acct.id))
+                  signed=career.signed,
+                  records=match.records(store, acct.id) + cash.records(store, acct.id),
+                  **career.profile(store, acct.id))
 
 
 async def settings(request):

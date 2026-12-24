@@ -6,3 +6,5 @@ a, .brand { color: #fff; }
 .chip span { border-color: #fff; }
 .chip input:checked + span { background: #fff; color: #000; }
 .fbform textarea { background: #000; color: #fff; border-color: #fff; }
+.tile { --ink: #fff; --paper: #000; border-color: #fff; }
+.tile.pri { --ink: #000; --paper: #fff; }

@@ -23,7 +23,7 @@ A free poker site that feels like a calm, honest version of Zynga Poker and is b
 | Stake rooms unlocked by level | **Adapt** | Stakes unlock by **bankroll** (buy-in <= 20% of bankroll), so you have to manage it. This was rob's explicit ask. |
 | XP, levels, titles, badges | **Keep, status only** | Daily XP cap (Replay-style). Badges for behaviour (win a heads-up, survive a bad beat, 7-day streak). |
 | Leagues and leaderboards | **Drop** | Single player. Your own records (net won, bb/100 by stake, trophies) are on the profile. |
-| Cash tables, 6-max and 9-max | **Adapt** | Solo cash tables vs bots: heads-up, 3-max, 6-max. No 9-max (it doesn't fit the screen). |
+| Cash tables, 6-max and 9-max | **Adapt** | Solo cash **nights** vs bots, 6-max or heads-up: 60 hands, then you cash out (section 4). No 9-max (it doesn't fit the screen). |
 | Sit-and-go | **Keep, as the core** | 2-, 3- and 6-seat SNGs vs bots with a fixed blind schedule (blinds go up every N hands, not by clock), and trophies. A 6-max SNG fits one sitting. |
 | Multi-table tournaments | **Later** | Solo, against a field of bots, if it's wanted. |
 | Spin & Go multiplier | **Adapt** | A 3-max SNG whose prize multiplier is revealed as text before the deal. The prize is trophy tiers, not chips beyond the buy-in. |
@@ -49,6 +49,10 @@ A free poker site that feels like a calm, honest version of Zynga Poker and is b
    - **Tower.** Five floors, a task on each (win pots, reach a stack, outlast, make bots fold after the flop), three lives a climb. Three towers. Pots taken before the flop don't count, so shoving doesn't climb.
    - **Mix it up.** One match with one twist: one card of every bot face up, a swap every hand, fast blinds, a giant stack, a wild table, ten big blinds.
 
+4. **Cash night** (rob, 2026-12-24: "a sense of beginning and ending", not "an infinite tech demo"). Code: `web/cash.py`. A night is 60 hands, then the table closes. Finish a whole night ahead and you've beaten that room; there are five, one per stake. Getting up early is always allowed and keeps your chips, but doesn't count. The bankroll still gates the stakes.
+
+**The whole game can be finished.** Home counts the challenges beaten: every chapter, cup, tower, twist and cash room, 25 in all (`home.TO_BEAT`). A new mode should have an end, and add to that count.
+
 ## 5. Multiplayer: dropped
 rob, 2026-12-22: "pivot to single player experience". The plan for slow tables between people is in this file's git history. Don't build for it: a feature may assume that every opponent is a bot.
 
@@ -64,7 +68,7 @@ rob, 2026-12-22: "pivot to single player experience". The plan for slow tables b
 - **Abuse limits:** guest creation rate-limited per IP. One account per email.
 
 ## 7. Screens (each fits 618x716)
-Home (your bankroll, where each game stands, a sit-and-go as the main button, and "Cash game" or "Resume cash" beside it, hand of the day) · Pick format · Pick stake · **Table** · Hand result · Last hand / My hands · Profile (level, titles, trophies, net won) · Table stats · Link device · Settings (auto-fold %, text size, night mode) · About / FAQ / rules (the chips notice).
+Home (the main menu, after Mario Tennis's: your bankroll and challenges beaten, then a picture tile per way to play with how far you've got or "Resume"; the sit-and-go is the main button; tiles are listed in `home.TILES`, art in `_art.html`) · Pick format · Pick stake · **Table** · Hand result · Last hand / My hands · Profile (level, titles, trophies, net won) · Table stats · Link device · Settings (auto-fold %, text size, night mode) · About / FAQ / rules (the chips notice).
 
 The table screen: seats as compact text rows (name, stack, last action, labelled bots), the board and your cards as letters (`Ah Kd`, rob's choice), pot, and a two-row button block at the right edge with the default action bottom-right. Each choice is made on a screen of its own, with no menus layered over the table.
 

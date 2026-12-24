@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Cash night over · Einkpoker{% endblock %}
+{% block main %}
+<div data-night-over="{{ "whole" if last.whole else "early" }}">
+<p class="small lv">Cash night, {{ last.stake }}</p>
+<h1>{% if last.net > 0 %}You finished {{ chips(last.net) }} ahead{% elif last.net < 0 %}You finished {{ chips(-last.net) }} down{% else %}You broke even{% endif %}</h1>
+<p class="tip">{{ line }}</p>
+<table class="kv">
+<tr><th>Hands played</th><td>{{ chips(last.hands) }}</td></tr>
+<tr><th>Cashed out</th><td>{{ chips(last.out) }}</td></tr>
+<tr><th>Bankroll</th><td>{{ chips(bankroll) }}</td></tr>
+</table>
+</div>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/cash">Another night</a><a class="btn pri wide" href="/">Home</a></div>
+{% endblock %}

@@ -14,9 +14,10 @@ def _table(stacks, button, deck, sb=25, bb=50):
     g = cash.new_table(6, sb, bb)
     g["names"] = [None] + [LONG] * 5
     g["hand_no"], g["button"] = 1234, button
+    g["until"] = 1234 + cash.NIGHT_HANDS
     g["salt"] = "00" * 16
     g["hash"] = game.deck_hash(deck, g["salt"])[:8]
-    g["hands"], g["net"], g["house_net"] = 1233, -123450, 123450  # -2,469 bb, -200.2 bb/100
+    g["hands"], g["net"], g["house_net"] = 1233, -123450, 123450  # -2,469 bb
     g["buyin"] = 987650
     g["hud"] = {str(s): {"hands": 1234, "vpip": 1234, "pfr": 1234, "tb_can": 500, "tb": 500, "aggr": 999, "calls": 9}
                 for s in range(6)}
@@ -83,8 +84,15 @@ def four_raises() -> dict:
     return _done(g, h, "act")
 
 
-STATES = {"cash-short": short_your_turn, "cash-four-raises": four_raises, "cash-showdown": showdown,
-          "cash-busted": busted}  # a finished hand last: the fit test reads its history next
+def last_hand() -> dict:
+    """The showdown again, as the night's last hand: Cash out is the main button."""
+    g = showdown()
+    g["until"] = g["hand_no"]
+    return g
+
+
+STATES = {"cash-last-hand": last_hand, "cash-short": short_your_turn, "cash-four-raises": four_raises,
+          "cash-showdown": showdown, "cash-busted": busted}  # a finished hand last: the fit test reads its history next
 
 
 def install(store, account_id: int, g: dict):

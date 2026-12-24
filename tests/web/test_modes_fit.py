@@ -65,7 +65,7 @@ def screens(store, aid):
     n = len(modes.CHAPTERS)
     fresh = match.progress(store, -1)
     put(fresh)
-    for path in ("/modes", "/adventure", "/adventure/map", "/cup", "/tower", "/mix"):
+    for path in ("/", "/adventure", "/adventure/map", "/cup", "/tower", "/mix"):
         yield "new" + path.replace("/", "-"), path
     p = match.progress(store, -1)
     p["adventure"].update(at=n, lamps=2, won={str(i): "clean" for i in range(1, n)})
@@ -73,7 +73,7 @@ def screens(store, aid):
     p["tower"]["won"] = {x: 1234 for x in modes.TOWERS}
     p["mix"]["won"] = {x: 1234 for x in modes.TWISTS}
     put(p)
-    for path in ("/modes", "/adventure/map", "/cup", "/tower", "/mix", "/profile?p=5"):
+    for path in ("/", "/adventure/map", "/cup", "/tower", "/mix", "/profile?p=5"):
         yield "old" + path.replace("/", "-").replace("?", "-"), path
     for i in range(1, n + 1):
         yield f"chapter-{i}", f"/adventure?c={i}"
