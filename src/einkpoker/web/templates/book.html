@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{# One page of a book. The page itself turns it: the left third goes back, the rest goes on (docs/research/kindle-lessons.md). #}
+{% block title %}{{ book.title }} · Einkpoker{% endblock %}
+{% block main %}
+<div class="read" data-page="{{ n }}">
+{% for kind, text in blocks %}
+<p class="{{ kind }}">{{ text }}</p>
+{% endfor %}
+<a class="tz tzb" href="{{ before }}" aria-label="Back"></a>
+{% if not (last and first_time) %}<a class="tz tzf" href="{{ after }}" aria-label="Next page"></a>{% endif %}
+</div>
+{% endblock %}
+{% block bar %}
+{% if last and first_time %}
+<form method="post" action="/deck/melville/book">
+{{ csrf_field }}
+{% endif %}
+<div class="rt turn"><span class="small pn"><span class="zh">{{ book.title }}, </span>{{ n }} of {{ of }}</span><a class="btn" href="{{ before }}">Back</a>
+{%- if last and first_time %}<button class="btn pri" type="submit">Play</button>
+{%- else %}<a class="btn pri" href="{{ after }}">{{ "Next" if not last else "The deck" if c == 2 else "Play" }}</a>{% endif %}</div>
+{% if last and first_time %}
+</form>
+{% endif %}
+{% endblock %}

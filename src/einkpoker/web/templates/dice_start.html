@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{# Before a game of liar's dice: who, and the rules. #}
+{% block title %}Liar's dice · Einkpoker{% endblock %}
+{% block main %}
+<p class="small lv">{{ book.title }} · game {{ m.at + 1 }} of {{ book.games | length }}</p>
+<h1>{{ spec.name }}</h1>
+{% if lost %}
+<p class="story tip" data-lost>{{ lost }}</p>
+{% else %}
+<p class="story">You each roll {{ spec.dice }} dice under a hat. Take turns saying how many of one number are under <b>both</b> hats together. Every turn, raise the count by one or keep it and name a bigger number.</p>
+<p class="story">Don't believe it? Say “No trust.” The hats come up, and whoever was wrong loses a die. Run out and you've lost.</p>
+{% endif %}
+<p class="story tip">{{ spec.about }}</p>
+{% endblock %}
+{% block bar %}
+<form method="post" action="/deck/melville/start">
+{{ csrf_field }}
+<div class="rt"><a class="btn" href="/deck">Leave</a><a class="btn" href="/deck/melville/book?c={{ m.at }}">The book</a><button class="btn pri wide" type="submit" name="go" value="{{ m.at }}">Roll the dice</button></div>
+</form>
+{% endblock %}

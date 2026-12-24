@@ -356,7 +356,8 @@ def test_an_older_saved_match_still_loads(client):
 
 def test_the_menu_and_the_ways_in(client):
     r = client.get("/modes")  # an old bookmark
-    assert r.url.path == "/" and all(f'href="/{m}"' in r.text for m in modes.MODES)
+    assert r.url.path == "/" and all(f'href="/{m}"' in r.text for m in ("deck", "cup", "tower", "mix"))
+    assert 'href="/adventure"' in client.get("/deck").text  # The Silver Button is listed with the Short Deck
     post(client, "/mix/start", go="wild")
     assert "Resume" in client.get("/").text
     back = client.get("/play/autofold?back=/mix").text
