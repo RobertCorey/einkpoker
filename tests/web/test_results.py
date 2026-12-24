@@ -88,7 +88,8 @@ MAX_STEPS = 5000
 def test_every_hand_you_were_in_ends_on_its_result(table, style, monkeypatch):
     """Play (calling before the flop, then check or fold) until RESULTS_WANTED result pages have been seen, starting
     a new table whenever one ends. Every result page must be a hand you were in, and a hand you called in must never
-    be skipped. Decks come from a seeded rng so a run is repeatable; the loop, not one game's luck, gives the count."""
+    be skipped. (A cash night's last hand always stays on screen, so there it's the table that ends, as in a
+    sit-and-go.) Decks come from a seeded rng so a run is repeatable; the loop, not one game's luck, gives the count."""
     rng = random.Random(4)
     deck_rng = random.Random(9)
 
@@ -103,7 +104,11 @@ def test_every_hand_you_were_in_ends_on_its_result(table, style, monkeypatch):
             g = game.new_game(6, 250)
             return g, game.deal(g), lambda h: game.advance(g, h, rng, style), lambda: game.deal(g)
         g, w = cash.new_table(6, 1, 2), NoWallet()
-        return g, cash.deal(g, w), lambda h: (cash.advance(g, h, rng, style, w), False), lambda: cash.deal(g, w)
+
+        def step(h):
+            h = cash.advance(g, h, rng, style, w)
+            return h, h.finished and cash.night_over(g)
+        return g, cash.deal(g, w), step, lambda: cash.deal(g, w)
 
     g, h, step, deal = new_table()
     h, over = step(h)

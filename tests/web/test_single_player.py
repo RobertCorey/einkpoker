@@ -9,7 +9,7 @@ from starlette.testclient import TestClient
 
 from einkpoker.poker import engine
 from einkpoker.poker.cards import fmt
-from einkpoker.web import cash, game, hud
+from einkpoker.web import cash, game, hud, match, modes
 from einkpoker.web import tableview as tv
 from einkpoker.web.app import create_app
 from einkpoker.web.security import COOKIE, hash_token
@@ -121,41 +121,42 @@ def test_stats_without_a_table_go_back(client):
 
 
 # --- the landing page ----------------------------------------------------------------------------------------------
-def pri(html):
-    return re.search(r'<a class="btn pri wide" href="([^"]+)">([^<]+)</a>', html).groups()
+def tiles(html):
+    """{href: (title, line)} of the menu."""
+    found = re.findall(r'<a class="tile[^"]*" href="([^"]+)"[^>]*>.*?<b>([^<]+)</b>'
+                       r'<span class="tl[^"]*">(.*?)</span></a>', html, re.S)
+    return {href: (title, re.sub("<[^>]+>", "", line)) for href, title, line in found}
 
 
-def beside(html):
-    return re.search(r'<a class="btn" href="/cash">([^<]+)</a>', html).group(1)
-
-
-def test_home_for_a_newcomer(client):
+def test_home_has_every_way_to_play(client):
     t = client.get("/").text
-    assert "Single-player" in t and "All other players are bots" in t and 'class="mode"' not in t
-    assert pri(t) == ("/play", "Play") and beside(t) == "Cash game"
+    assert "Single-player" in t and "All other players are bots" in t
+    assert tiles(t) == {"/adventure": ("Adventure", "Chapter 1 of 8"), "/cup": ("Cup", "0 of 3 won"),
+                        "/tower": ("Tower", "0 of 3 won"), "/mix": ("Mix it up", "0 of 6 won"),
+                        "/cash": ("Cash night", "0 of 5 beaten"), "/play": ("Sit and go", "No wins yet")}
+    assert re.findall(r'class="tile pri" href="([^"]+)"', t) == ["/play"]  # the main button is always the sit-and-go
 
 
-def test_home_offers_to_resume_the_cash_table(client):
+def test_home_offers_to_resume_what_is_running(client):
     install(client, cash_states.short_your_turn, cash_states)
-    t = client.get("/").text
-    assert beside(t) == "Resume cash" and "Cash game, 25/50" in t and "Single-player" not in t
-    assert pri(t) == ("/play", "Sit and go")  # the main button always starts or resumes a sit-and-go
-
-
-def test_home_shows_the_stack_the_table_shows(client):
-    """Chips already in the pot aren't counted: both games are mid-hand with bets of yours out."""
     install(client, states.four_raises_turn)
-    install(client, cash_states.four_raises, cash_states)
-    home = client.get("/").text
-    for path, line in (("/play", "{} chips, hand"), ("/cash", "{} chips at the table")):
-        stack = re.search(r'>You</td><td class="st">([\d,]+)<', client.get(path).text).group(1)
-        assert line.format(stack) in home, path
-
-
-def test_home_after_leaving_the_cash_table(client):
-    store, aid = install(client, states.showdown_side_pots)
-    assert pri(client.get("/").text) == ("/play", "Resume sit and go")
-    store.delete_game(aid, game.KIND)
-    store.save_game(aid, cash.STATS_KIND, {"last": {"stake": "2/4", "line": "12 hands · +40 (+10 bb)", "out": 440}})
     t = client.get("/").text
-    assert pri(t) == ("/play", "Sit and go") and beside(t) == "Cash game" and "Last time, 2/4: 12 hands" in t
+    assert "Single-player" not in t and "0 of 25 challenges beaten" in t and t.count("data-running") == 2
+    assert tiles(t)["/cash"][1] == tiles(t)["/play"][1] == "Resume"
+    assert tiles(t)["/cup"][1] == "0 of 3 won"
+
+
+def test_home_says_when_everything_is_beaten(client):
+    client.get("/")
+    store = client.app.state.store
+    aid = store.token_account(hash_token(client.cookies[COOKIE]))[0]
+    p = match.progress(store, aid)
+    p["adventure"].update(at=9, won={str(i): "won" for i in range(1, 9)})
+    for m, keys in (("cup", modes.CUPS), ("tower", modes.TOWERS), ("mix", modes.TWISTS)):
+        p[m]["won"] = dict.fromkeys(keys, 1)
+    store.save_game(aid, match.PROGRESS_KIND, p)
+    store.save_game(aid, cash.STATS_KIND, {"won": {str(bb): 1 for _, bb in cash.STAKES[:-1]}})
+    assert "24 of 25 challenges beaten" in client.get("/").text
+    store.save_game(aid, cash.STATS_KIND, {"won": {str(bb): 1 for _, bb in cash.STAKES}})
+    t = client.get("/").text
+    assert "all 25 challenges" in t and tiles(t)["/adventure"][1] == "Finished"

@@ -1,12 +1,16 @@
-"""Cash tables against bots: 6-max or heads-up, blinds 1/2 to 25/50, sit down and get up whenever you like.
+"""Cash nights against bots: 6-max or heads-up, in five rooms with blinds from 1/2 to 25/50.
+
+A night is NIGHT_HANDS hands, then the table closes and you cash out (rob, 2026-12-24: "a sense of beginning and
+ending"). Finish a whole night ahead and you've beaten that room; you can still get up early, but it doesn't count.
 
 Routes (all under /cash):
   GET  /cash           your table if you're seated, otherwise the lobby (stakes as buttons, ?seats=2 for heads-up)
   POST /cash/sit       debit a 100 big blind buy-in (ledger reason cash_buyin) and deal the first hand
   POST /cash/act       your action: fold, check, call or a preset raise (betsizes.raise_options)
-  POST /cash/next      from a hand's result, deal the next one
+  POST /cash/next      from a hand's result, deal the next one (not after the night's last hand)
   POST /cash/topup     top up to 100 big blinds: now if you're busted, otherwise before the next hand
   POST /cash/leave     fold your hand if one is running, credit your chips behind (cash_out) and stand up
+  GET  /cash/over      how the last night went
   GET  /cash/last      the last hand's history and deck check, as on the sit-and-go
   GET  /cash/stats     everyone's stats at this table (hud.py)
   GET/POST /cash/options  auto top-up (auto-fold is on the table's top line: /play/autofold?back=/cash)
@@ -44,18 +48,19 @@ from einkpoker.web.render import prefs, render
 from einkpoker.web.tableview import HERO
 
 KIND = "cash"  # the table you're seated at
-STATS_KIND = "cash_stats"  # {"autotopup", "max_bb", "sessions", "hands", "net", "house_net", "last"}
-VERSION = 2  # 2: "hud"
+STATS_KIND = "cash_stats"  # {"autotopup", "max_bb", "sessions", "hands", "net", "house_net", "last",
+#                            "won": {big blind: nights finished ahead}}
+VERSION = 3  # 2: "hud", 3: "until"
 
 STAKES = ((1, 2), (2, 4), (5, 10), (10, 20), (25, 50))
 FORMATS = (6, 2)  # 6-max (the default) and heads-up
+NIGHT_HANDS = 60  # 20 to 30 minutes, like a sit-and-go
 BUYIN_BB = 100  # everyone sits with 100 big blinds
 BUYINS_NEEDED = 5  # your bankroll must cover this many buy-ins to sit
 TOPUP_BELOW_BB = 50  # top-up is offered below this many big blinds
 BOT_LEAVES_BELOW_BB = 40
 BOT_LEAVES_ABOVE_BB = 250  # a bot that has won big takes it home too (and stacks stay short enough to read)
 NEW_PLAYER_MAX_BB = 10  # the lobby's default stake for someone who hasn't sat higher: at most 5/10
-BB100_AFTER = 50  # show bb/100 once this many hands are in
 BOT_STAYS = (15, 150)  # a bot that leaves after a while plays this many hands, at random
 BOT_STAYS_FOREVER = 0.4  # chance a bot only leaves when it's short or busted
 MAX_HANDS_PER_POST = 200
@@ -108,6 +113,7 @@ def new_table(n: int, sb: int, bb: int) -> dict:
         "leave_after": [None] + [_leave_after(r) for _ in range(n - 1)],
         "button": r.randrange(n),
         "hand_no": 0,
+        "until": NIGHT_HANDS,  # the night's last hand
         "hand": None,  # engine.Hand.to_dict() of the hand being played (or just finished)
         "hero": HERO,  # your seat (the feedback snapshot reads it)
         "seq": 0,  # the action number of the hand being shown, for the feedback snapshot
@@ -140,12 +146,18 @@ def migrate(g: dict) -> dict:
                  ("skipped", 0), ("last", None), ("buyin", g["stacks"][HERO]), ("hands", 0), ("net", 0),
                  ("house_net", 0), ("topup", False), ("hero", HERO), ("seq", 0), ("shown_no", 0)):
         g.setdefault(k, v)
+    g.setdefault("until", g["hand_no"] + NIGHT_HANDS)  # a table from before nights gets a whole one from here
     g.setdefault("notes", [])
     g.setdefault("autofolded", [])
     g.setdefault("memory", bots.new_memory())
     g.setdefault("hud", {})
     g["v"] = VERSION
     return g
+
+
+def night_over(g) -> bool:
+    """Whether the hand being shown is the night's last. Only means the night is done once that hand is finished."""
+    return g["hand_no"] >= g["until"]
 
 
 def _replace_bot(g, s, r, avoid=()):
@@ -247,8 +259,8 @@ def style_map(g, h) -> dict:
 
 
 def advance(g, h, rng, autofold: str, wallet: Wallet):
-    """Run the table until you have a decision, a hand you were in is over (tv.played, or you showed down), or
-    you're out of chips. `autofold` is your auto-fold style key.
+    """Run the table until you have a decision, a hand you were in is over (tv.played, or you showed down), the
+    night's last hand is over, or you're out of chips. `autofold` is your auto-fold style key.
     Returns the hand to show (the one being played, or the one just finished)."""
     dealt = 0
     while True:
@@ -264,6 +276,9 @@ def advance(g, h, rng, autofold: str, wallet: Wallet):
             return h
         book(g, h)
         view = engine.public_view(h, HERO)
+        if night_over(g):
+            g["phase"] = "result"
+            return h
         if g["stacks"][HERO] == 0 and not (wallet.autotopup and wallet.bankroll() > 0):
             g["phase"] = "busted"
             return h
@@ -293,14 +308,16 @@ def finish_for_leaving(g, h, rng):
 
 
 def session_line(g) -> str:
-    """Hands played, result in chips and big blinds, and bb/100 once there are enough hands to mean something."""
+    """Hands played and the result, in chips and big blinds."""
     n, net, bb = g["hands"], g["net"], g["bb"]
     sign = "+" if net > 0 else ("-" if net < 0 else "")
     bbs = abs(net) / bb
-    out = f"{tv.chips(n)} hand{'' if n == 1 else 's'} · {sign}{tv.chips(abs(net))} ({sign}{bbs:,.0f} bb)"
-    if n >= BB100_AFTER:
-        out += f" · {net / bb / n * 100:+.1f} bb/100"
-    return out
+    return f"{tv.chips(n)} hand{'' if n == 1 else 's'} · {sign}{tv.chips(abs(net))} ({sign}{bbs:,.0f} bb)"
+
+
+def to_go(g) -> str:
+    left = g["until"] - g["hand_no"]
+    return f"{left} to go" if left > 0 else "last hand tonight"
 
 
 # --- requests ------------------------------------------------------------------------------------------------------
@@ -311,7 +328,7 @@ def _store(request):
 def _stats(store, account_id) -> dict:
     st = store.load_game(account_id, STATS_KIND) or {}
     for k, v in (("autotopup", False), ("max_bb", 0), ("sessions", 0), ("hands", 0), ("net", 0),
-                 ("house_net", 0), ("last", None)):
+                 ("house_net", 0), ("last", None), ("won", {})):
         st.setdefault(k, v)
     return st
 
@@ -348,10 +365,11 @@ def lobby(request):
     st = _stats(store, acct.id)
     bank = store.bankroll(acct.id)
     rows = [{"sb": sb, "bb": bb, "name": stake_name(sb, bb), "buyin": buyin_of(bb), "ok": can_sit(bank, bb),
-             "need": BUYINS_NEEDED * buyin_of(bb)} for sb, bb in STAKES]
+             "need": BUYINS_NEEDED * buyin_of(bb), "won": str(bb) in st["won"]} for sb, bb in STAKES]
     d = default_stake(bank, st["max_bb"])
     return render(request, "cash_lobby.html", account=acct, seats=n, rows=rows,
                   default=stake_name(*d) if d else None, last=st["last"], autotopup=st["autotopup"],
+                  night=NIGHT_HANDS, beaten=beaten(st),
                   autofold=tv.autofold_label(tv.autofold_style(store, acct.id)),
                   career={"refill": career.refill_offer(store, acct.id), "bonus": None})
 
@@ -362,13 +380,14 @@ def _table(request, acct, store, g):
     bank = store.bankroll(acct.id)
     st = _stats(store, acct.id)
     behind = ctx["view"]["stacks"][HERO]
-    line = session_line(g)
+    line = f"{session_line(g)} · {to_go(g)}"
     if g["topup"]:
         line += " · top-up next hand"
-    can_top = (not g["topup"] and not st["autotopup"] and g["phase"] != "busted"
+    done = h.finished and night_over(g)
+    can_top = (not done and not g["topup"] and not st["autotopup"] and g["phase"] != "busted"
                and behind < TOPUP_BELOW_BB * g["bb"] and topup_amount(g, bank) > 0)
     rebuy = topup_amount(g, bank) if g["phase"] == "busted" else 0
-    cash = {"stack": behind, "line": line, "topup": "Top up" if can_top else "",
+    cash = {"done": done, "stack": behind, "line": line, "topup": "Top up" if can_top else "",
             "rebuy": f"Rebuy {tv.chips(rebuy)}" if rebuy else "",
             "refill": career.refill_offer(store, acct.id) if g["phase"] == "busted" else 0}
     return render(request, "table.html", account=acct, base="/cash", cash=cash,
@@ -436,7 +455,7 @@ def next_hand(request, form):
         if not g:
             return tv.redirect("/cash")
         h = engine.Hand.from_dict(g["hand"])
-        if g["phase"] != "result" or tv.stale(g, h, form):
+        if g["phase"] != "result" or tv.stale(g, h, form) or night_over(g):
             return tv.redirect("/cash")
         return _next(store, acct, g)
 
@@ -457,7 +476,7 @@ def topup(request, form):
             g["topup"] = True
             return _next(store, acct, g)
         behind = h.stacks[HERO]
-        if behind < TOPUP_BELOW_BB * g["bb"] and topup_amount(g, store.bankroll(acct.id)) > 0:
+        if not night_over(g) and behind < TOPUP_BELOW_BB * g["bb"] and topup_amount(g, store.bankroll(acct.id)) > 0:
             g["topup"] = True
             store.save_game(acct.id, KIND, g)
         return tv.redirect("/cash")
@@ -483,17 +502,55 @@ def leave(request, form):
         st["hands"] += g["hands"]
         st["net"] += g["net"]
         st["house_net"] += g["house_net"]
+        whole, room = night_over(g), str(g["bb"])
+        beat = whole and g["net"] > 0
+        first = beat and room not in st["won"]
+        if beat:
+            st["won"][room] = st["won"].get(room, 0) + 1
         st["last"] = {"stake": stake_name(g["sb"], g["bb"]), "n": g["n"], "hands": g["hands"], "net": g["net"],
-                      "bb": g["bb"], "out": out, "line": session_line(g)}
+                      "bb": g["bb"], "out": out, "line": session_line(g), "whole": whole, "beat": beat, "first": first}
         store.save_game(acct.id, STATS_KIND, st)
         store.delete_game(acct.id, KIND)
+        return tv.redirect("/cash/over")
+
+
+def beaten(st) -> int:
+    return sum(1 for _, bb in STAKES if str(bb) in st["won"])
+
+
+def records(store, account_id) -> list[tuple[str, str]]:
+    """The profile's line about the rooms."""
+    return [("Cash rooms beaten", f"{beaten(_stats(store, account_id))} of {len(STAKES)}")]
+
+
+def over(request):
+    """How the last night went."""
+    acct = require_account(request)
+    store = _store(request)
+    st = _stats(store, acct.id)
+    last = st["last"]
+    if store.load_game(acct.id, KIND) or not last or "whole" not in last:  # seated, or left before there were nights
         return tv.redirect("/cash")
+    return render(request, "cash_over.html", account=acct, last=last, line=night_line(last, beaten(st)))
+
+
+def night_line(last, n: int) -> str:
+    """What the night means for the five rooms (`n`: how many you've beaten)."""
+    if not last["whole"]:
+        return "You got up early, so this night doesn't count towards beating the room."
+    if not last["beat"]:
+        return "Finish a night ahead to beat this room."
+    if not last["first"]:
+        return f"You've beaten the {last['stake']} room again."
+    if n == len(STAKES):
+        return f"You've beaten the {last['stake']} room, and that's all {n}."
+    return f"You've beaten the {last['stake']} room. That's {n} of {len(STAKES)}."
 
 
 def last_hand(request):
     acct = require_account(request)
     g = _load(_store(request), acct.id)
-    return tv.last_hand_page(request, acct, g, "/cash", "/cash", "Table" if g else "Cash games")
+    return tv.last_hand_page(request, acct, g, "/cash", "/cash", "Table" if g else "Cash night")
 
 
 def stats(request):
@@ -528,6 +585,7 @@ routes = [
     Route("/cash/next", next_hand, methods=["POST"]),
     Route("/cash/topup", topup, methods=["POST"]),
     Route("/cash/leave", leave, methods=["POST"]),
+    Route("/cash/over", over),
     Route("/cash/last", last_hand),
     Route("/cash/stats", stats),
     Route("/cash/options", options, methods=["GET"]),

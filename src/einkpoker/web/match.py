@@ -1,7 +1,7 @@
 """Adventure, Cup, Tower and Mix it up: single-player modes made of short matches (what's in them: modes.py).
 
-Routes, for each mode (/adventure, /cup, /tower, /mix), plus the menu:
-  GET  /modes          the menu: every mode and how far you've got
+Routes, for each mode (/adventure, /cup, /tower, /mix):
+  GET  /modes          goes to the home page, which has every mode on it (home.py)
   GET  /<mode>         the match if one is running, its result if one just ended, otherwise what's next
   POST /<mode>/start   pick a cup or tower (`pick`), or start the next match (`go`: the step it was offered for)
   POST /<mode>/act     your action, as on the sit-and-go
@@ -491,35 +491,27 @@ def _mix_page(request, acct, p):
     return render(request, "mix.html", account=acct, rows=rows, default=default)
 
 
+def won_count(p) -> int:
+    """Chapters, cups, towers and twists you've won (of modes.THINGS)."""
+    return sum(len(p[m]["won"]) for m in modes.MODES)
+
+
 def status(p) -> dict[str, str]:
-    """One line per mode for the menu."""
+    """How far you've got in each mode, in the few words that fit a tile on the home page."""
     a, last = p["adventure"], len(modes.CHAPTERS)
-    out = {"adventure": f"{modes.STORY}: finished" if a["at"] > last
-           else f"Chapter {a['at']} of {last}: {modes.CHAPTERS[a['at'] - 1]['place']}"}
+    out = {"adventure": "Finished" if a["at"] > last else f"Chapter {a['at']} of {last}"}
     r = p["cup"]["run"]
-    out["cup"] = (f"{modes.CUPS[r['cup']][0]}: {modes.ROUNDS[r['round']].lower()} next" if r
-                  else f"{len(p['cup']['won'])} of {len(modes.CUPS)} cups won")
+    out["cup"] = modes.ROUNDS[r["round"]] if r else f"{len(p['cup']['won'])} of {len(modes.CUPS)} won"
     r = p["tower"]["run"]
-    out["tower"] = (f"{modes.TOWERS[r['tower']][0]}: floor {r['floor'] + 1}" if r
-                    else f"{len(p['tower']['won'])} of {len(modes.TOWERS)} towers climbed")
-    out["mix"] = f"{len(p['mix']['won'])} of {len(modes.TWISTS)} twists won"
+    out["tower"] = (f"Floor {r['floor'] + 1} of {len(modes.TOWERS[r['tower']][1])}" if r
+                    else f"{len(p['tower']['won'])} of {len(modes.TOWERS)} won")
+    out["mix"] = f"{len(p['mix']['won'])} of {len(modes.TWISTS)} won"
     return out
 
 
-BLURBS = {"adventure": "Ride up the mountain and win back what you lost.", "cup": "Three heads-up matches, one trophy.",
-          "tower": "A task on every floor. Three lives.", "mix": "One match, one bent rule."}
-
-
 def menu(request):
-    acct = require_account(request)
-    store = _store(request)
-    lines = status(progress(store, acct.id))
-    tiles = [{"mode": m, "title": modes.TITLES[m], "blurb": BLURBS[m], "line": lines[m]} for m in modes.MODES]
-    for t in tiles:
-        g = load(store, acct.id, t["mode"])
-        if g and g["phase"] != "over":
-            t["line"] = f"At the table: {g['title']}"
-    return render(request, "modes.html", account=acct, tiles=tiles)
+    """The modes used to have a page of their own."""
+    return tv.redirect("/")
 
 
 @tv.posted

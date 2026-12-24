@@ -29,9 +29,8 @@ def offer_form(html, action):
 def test_home_offers_the_daily_bonus_above_the_pri_and_claims_it_once(client):
     t = client.get("/").text
     assert "Daily bonus: 500 (day 1)" in t and pri_count(t) == 1
-    assert "Lv 1 Newcomer · 50 XP to Lv 2" in t
-    rows = re.findall(r'<(?:div|form) class="rt[^"]*"', t)
-    assert len(rows) == 3 and "offer" in rows[1]  # the bonus row sits right above the .pri row
+    assert "Lv 1 Newcomer" in t
+    assert t.index("rt offer") < t.index('class="menu"')  # the bonus row sits right above the menu
     assert re.search(r'<button class="btn" type="submit">Claim</button>', t)  # Claim is not the .pri
     form = offer_form(t, "/bonus")
     r = client.post("/bonus", data=form, follow_redirects=False)
@@ -109,7 +108,8 @@ def test_cash_play_books_hands_xp_and_the_session(client, seed):
     assert s.career(a)["best_session_bb"] == pytest.approx(r["net"] / 2)
 
 
-def test_auto_folded_hands_earn_no_xp(client):
+def test_auto_folded_hands_earn_no_xp(client, monkeypatch):
+    monkeypatch.setattr(cash, "NIGHT_HANDS", 10_000)  # auto-fold gets through a night in a few taps
     client.get("/play/autofold")
     client.post("/play/autofold", data={"csrf": tg.csrf(client), "style": "nit"})
     tc.sit(client, bb=2)

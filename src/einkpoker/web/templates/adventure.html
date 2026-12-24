@@ -24,9 +24,9 @@
 {% if n %}
 <form method="post" action="/adventure/start">
 {{ csrf_field }}
-<div class="rt"><a class="btn" href="/modes">Modes</a><a class="btn" href="/adventure/map">Map</a><button class="btn pri wide" type="submit" name="go" value="{{ n }}">Sit down</button></div>
+<div class="rt"><a class="btn" href="/">Home</a><a class="btn" href="/adventure/map">Map</a><button class="btn pri wide" type="submit" name="go" value="{{ n }}">Sit down</button></div>
 </form>
 {% else %}
-<div class="rt"><a class="btn" href="/modes">Modes</a><a class="btn pri wide" href="/adventure?c=1">Board the train</a></div>
+<div class="rt"><a class="btn" href="/">Home</a><a class="btn pri wide" href="/adventure?c=1">Board the train</a></div>
 {% endif %}
 {% endblock %}

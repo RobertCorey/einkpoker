@@ -1,15 +1,16 @@
 {% extends "base.html" %}
-{% block title %}Cash tables · Einkpoker{% endblock %}
+{% block title %}Cash night · Einkpoker{% endblock %}
 {% block main %}
 <link rel="stylesheet" href="{{ static('table.css') }}">
-<h1>Cash tables <span class="pg-no">{% if seats == 6 %}<b>6-max</b> · <a href="/cash?seats=2">heads-up</a>{% else %}<a href="/cash?seats=6">6-max</a> · <b>heads-up</b>{% endif %}</span></h1>
-<p class="small">Bankroll {{ chips(bankroll) }}. You buy in for 100 big blinds, and your bankroll must cover five buy-ins. Get up whenever you like.</p>
+<h1>Cash night <span class="pg-no">{% if seats == 6 %}<b>6-max</b> · <a href="/cash?seats=2">heads-up</a>{% else %}<a href="/cash?seats=6">6-max</a> · <b>heads-up</b>{% endif %}</span></h1>
+<p class="small">A night is {{ night }} hands. Finish one ahead and you've beaten the room: {{ beaten }} of {{ rows | length }} so far{% if beaten %} ({% for r in rows if r.won %}{{ r.name }}{{ ", " if not loop.last }}{% endfor %}){% endif %}.</p>
+<p class="small">Bankroll {{ chips(bankroll) }}. The buy-in is 100 big blinds, and your bankroll must cover five.</p>
 {% set locked = rows | rejectattr("ok") | list %}
 {% if locked %}
 <p class="small">{% for r in locked %}{{ r.name }} needs {{ chips(r.need) }}{{ " · " if not loop.last }}{% endfor %}</p>
 {% endif %}
 {% if last %}
-<p class="small zh">Last session, {{ last.stake }}: {{ last.line }}. You left with {{ chips(last.out) }}.</p>
+<p class="small zh">Last night, {{ last.stake }}: {{ last.line }}. You left with {{ chips(last.out) }}.</p>
 {% endif %}
 <p class="small">All other players are bots. Auto-fold: {{ autofold }}, auto top-up {{ "on" if autotopup else "off" }}. <a href="/cash/options">Change</a></p>
 {% endblock %}

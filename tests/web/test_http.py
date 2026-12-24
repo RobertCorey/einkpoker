@@ -37,7 +37,7 @@ def test_first_visit_creates_a_guest_with_chips_and_a_cookie(client):
     assert sc.startswith(f"{COOKIE}=") and "HttpOnly" in sc and "Max-Age=34560000" in sc
     token = client.cookies[COOKIE]
     assert len(token) >= 43  # 256 bits, urlsafe base64
-    m = re.search(r'<p class="who">([A-Za-z]+ [A-Za-z]+ \d+)</p>', r.text)
+    m = re.search(r'<span class="who">([A-Za-z]+ [A-Za-z]+ \d+)</span>', r.text)
     assert m, "home shows a word-list name"
     assert "2,500 chips" in r.text
     s = store_of(client)
@@ -165,7 +165,7 @@ def test_about_has_the_chips_notice_and_18_plus(client):
 
 def test_home_links(client):
     t = client.get("/").text
-    assert 'class="btn pri wide" href="/play"' in t
+    assert 'class="tile pri" href="/play"' in t
     for p in ["/profile", "/settings", "/about"]:
         assert f'href="{p}"' in t
 

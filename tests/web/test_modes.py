@@ -355,11 +355,10 @@ def test_an_older_saved_match_still_loads(client):
 
 
 def test_the_menu_and_the_ways_in(client):
-    assert 'href="/modes"' in client.get("/").text
-    t = client.get("/modes").text
-    assert all(f'href="/{m}"' in t for m in modes.MODES) and "Chapter 1 of 8: Valley Halt" in t
+    r = client.get("/modes")  # an old bookmark
+    assert r.url.path == "/" and all(f'href="/{m}"' in r.text for m in modes.MODES)
     post(client, "/mix/start", go="wild")
-    assert "At the table: Wild table" in client.get("/modes").text
+    assert "Resume" in client.get("/").text
     back = client.get("/play/autofold?back=/mix").text
     assert 'class="btn pri" href="/mix"' in back
     store, aid = who(client)

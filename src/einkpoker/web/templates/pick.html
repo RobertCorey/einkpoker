@@ -18,6 +18,6 @@
 {% if others %}
 <div class="rt">{% for p in others %}<button class="btn" type="submit" name="pick" value="{{ p.key }}">{{ p.name }}</button>{% endfor %}</div>
 {% endif %}
-<div class="rt"><a class="btn" href="/modes">Modes</a><button class="btn pri wide" type="submit" name="pick" value="{{ default.key }}">{{ default.name }}</button></div>
+<div class="rt"><a class="btn" href="/">Home</a><button class="btn pri wide" type="submit" name="pick" value="{{ default.key }}">{{ default.name }}</button></div>
 </form>
 {% endblock %}

@@ -1,27 +1,29 @@
 {% extends "base.html" %}
+{% from "_art.html" import art %}
 {% block main %}
-{% if new or not account %}
-<h1>Poker, just you and the bots</h1>
-<p>Single-player Texas hold'em made for e-readers. Nobody to wait for, nothing to type.</p>
-<p class="zh">When a hand ends, you see everyone's cards.</p>
-{% endif %}
 {% if account %}
-<p class="who">{{ account.name }}</p>
-{% if career %}<p class="small lv zh" data-level="{{ career.lv.level }}">{{ career.lv.line }} · {{ career.lv.next_line }}</p>{% endif %}
+<div class="me">
+<div class="rt"><a class="btn" href="/profile">Profile</a><a class="btn" href="/settings">Settings</a></div>
 <p class="big" data-bankroll="{{ bankroll }}">{{ chips(bankroll) }} chips</p>
-{% endif %}
-{% if not new %}
-{% for m in ([cash, sng] if cash.running else [sng, cash]) %}
-<div class="mode"{% if m.running %} data-running{% endif %}>
-<p class="lbl">{{ m.title }}</p>
-<p class="small">{{ m.line }}</p>
 </div>
-{% endfor %}
+<p class="small lvl"><span class="who">{{ account.name }}</span> · <span data-level="{{ career.lv.level }}">{{ career.lv.line }}</span></p>
+{% else %}
+<h1>Poker, just you and the bots</h1>
 {% endif %}
-<p class="small"><span class="zh">Play money only: chips are free and worth nothing.</span> All other players are bots. <a href="/about">About</a> · <a href="/rules">Rules</a></p>
+{% if new %}
+<p class="small beat"><span class="zh">Single-player Texas hold'em. </span>Pick a way to play.</p>
+{% elif won == to_beat %}
+<p class="small beat" data-beaten="{{ won }}">You've beaten the whole game, all {{ to_beat }} challenges.</p>
+{% else %}
+<p class="small beat" data-beaten="{{ won }}">{{ won }} of {{ to_beat }} challenges beaten</p>
+{% endif %}
 {% endblock %}
 {% block bar %}
-<div class="rt"><a class="btn" href="/profile">Profile</a><a class="btn" href="/settings">Settings</a><a class="btn" href="/modes">Modes</a></div>
+<p class="small about"><span class="zh">Chips are free and worth nothing.</span> All other players are bots. <a href="/about">About</a> · <a href="/rules">Rules</a></p>
 {% if career %}{% include "_offers.html" %}{% endif %}
-<div class="rt"><a class="btn" href="/cash">{{ cash.button }}</a><a class="btn pri wide" href="/play">{{ sng.button }}</a></div>
+<div class="menu{% if not career or not (career.refill or career.bonus) %} tall{% endif %}">
+{% for t in tiles %}
+<a class="tile{% if t.key == "sng" %} pri{% endif %}" href="{{ t.href }}"{% if t.running %} data-running{% endif %}>{{ art(t.key) }}<b>{{ t.title }}</b><span class="tl{% if t.running %} now{% endif %}">{% if t.running %}Resume{% else %}{{ t.line }}{% endif %}</span></a>
+{% endfor %}
+</div>
 {% endblock %}

@@ -76,14 +76,29 @@ def test_cash_screens_fit(server, rich, k, size, night, zoom):
             k.goto(server.url + "/")
             check(k, f"{tag} home")
             assert k.page.locator("[data-running]").count() == 2
+            assert k.page.evaluate("() => [...document.querySelectorAll('.tile b, .tl')]"
+                                   ".filter(e => e.scrollWidth > e.clientWidth).length") == 0, "a tile's words are cut"
             k.shot(f"cash-{tag}-home")
             store.delete_game(aid, game.KIND)
             k.goto(server.url + "/cash")
+        if which == "cash-last-hand":
+            assert k.page.locator(".pri").inner_text() == "Cash out"
         if which == "cash-busted":
             assert "Rebuy" in k.page.locator(".pri").inner_text()
         TALLEST[(size, zoom)] = max(TALLEST.get((size, zoom), (0, "")), (nat, which))
         print(f"{tag} {which}: natural height {nat}")
         k.shot(f"cash-{tag}-{which}")
+    store.save_game(aid, cash.STATS_KIND, stats)
+    for whole, beat, first in ((True, True, True), (True, True, False), (True, False, False), (False, False, False)):
+        store.save_game(aid, cash.STATS_KIND, dict(stats, won={"50": 1}, last=dict(
+            stats["last"], whole=whole, beat=beat, first=first)))
+        g = store.load_game(aid, cash.KIND)
+        store.delete_game(aid, cash.KIND)
+        k.goto(server.url + "/cash/over")
+        assert k.page.locator("[data-night-over]").count() == 1
+        check(k, f"{tag} night over")
+        k.shot(f"cash-{tag}-over")
+        cash_states.install(store, aid, g)
     store.save_game(aid, cash.STATS_KIND, stats)
     k.goto(server.url + "/cash/last")
     p = 1

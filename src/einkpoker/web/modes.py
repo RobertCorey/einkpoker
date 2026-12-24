@@ -190,3 +190,4 @@ TWISTS = {  # key: (name, blurb, match)
 
 MODES = ("adventure", "cup", "tower", "mix")
 TITLES = {"adventure": "Adventure", "cup": "Cup", "tower": "Tower", "mix": "Mix it up"}
+THINGS = len(CHAPTERS) + len(CUPS) + len(TOWERS) + len(TWISTS)  # everything there is to win in the modes
