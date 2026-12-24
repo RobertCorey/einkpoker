@@ -135,3 +135,31 @@ table.kv { border-collapse: collapse; margin: 0 0 12px; }
 .z2 .stop, .z3 .stop { font-size: 18px; padding: 2px 10px; min-height: 36px; margin-bottom: 4px; }
 .z2 .floors td, .z3 .floors td { padding: 4px 8px; font-size: 19px; }
 .z3 .pair, .z3 .kv td.tx { font-size: 18px; }
+/* The Short Deck (deck.py). Reading: the author's words upright, ours slanted, and two unseen links over the page that
+   turn it, the left third back and the rest forward. */
+.read { position: relative; min-height: 510px; }
+.z1 .read { min-height: 455px; } .z2 .read { min-height: 395px; } .z3 .read { min-height: 360px; }
+.read p { margin: 0 0 10px; }
+.read .us { font-style: italic; }
+.read .cut { text-align: center; }
+.tz { position: absolute; top: 0; bottom: 0; }
+.tzb { left: 0; width: 30%; } .tzf { left: 30%; right: 0; }
+.turn { -webkit-align-items: center; align-items: center; }
+.turn .pn { margin: 0 auto 0 0; }
+.z2 .six, .z3 .six { margin-bottom: 6px; }
+.z3 .story { margin-bottom: 6px; }
+/* The dice. */
+.dice { height: 66px; margin: 0 0 8px; }
+.die { width: 60px; height: 60px; margin-right: 10px; stroke: currentColor; fill: currentColor; }
+.die rect { fill: none; stroke-width: 3; } .die.hit rect { stroke-width: 7; }
+.die text { font-size: 32px; text-anchor: middle; stroke: none; }
+.said { min-height: 76px; margin: 12px 0; }
+.said p { margin: 0 0 4px; }
+.bids { -webkit-align-items: center; align-items: center; -webkit-flex-wrap: nowrap; flex-wrap: nowrap; }
+.bids > * { margin-left: 6px; }
+.bw { font-weight: bold; }
+.bd { -webkit-flex: none; flex: none; min-width: 60px; padding: 12px 2px; }
+.z2 .bd, .z3 .bd { min-width: 54px; min-height: 48px; padding: 8px 2px; font-size: 20px; }
+.z2 .bids + .rt:not(.bids) .btn, .z3 .bids + .rt:not(.bids) .btn { min-width: 0; padding: 10px 12px; }
+.z2 .die, .z3 .die { width: 48px; height: 48px; } .z2 .dice, .z3 .dice { height: 52px; margin: 0 0 4px; }
+.z2 .said, .z3 .said { min-height: 0; margin: 6px 0; font-size: 20px; line-height: 1.3; }

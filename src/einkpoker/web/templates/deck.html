@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{# Adventure: the Short Deck's worlds, then The Silver Button. #}
+{% block title %}The Short Deck · Einkpoker{% endblock %}
+{% block main %}
+<h1>The Short Deck</h1>
+<p class="story">This deck has {{ have }} cards. The others were left in old books, each with somebody who won't hand one over without a game.</p>
+<p class="zh">Read your way in, learn the game they played there, and win the card back.</p>
+<a class="btn sty" href="/deck/melville"><b>{{ book.title }}</b><br><span class="bl">{{ book.by }} · liar's dice · {{ state }}</span></a>
+<p class="small six">Six more books aren't open yet.</p>
+<p class="lbl zb">Another story</p>
+<a class="btn sty" href="/adventure"><b>{{ silver }}</b><br><span class="bl">Hold'em up a mountain railway · {{ silver_state }}</span></a>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="/">Home</a><a class="btn pri wide" href="{{ "/adventure" if silver_next else "/deck/melville" }}">{{ silver if silver_next else "Play again" if found else "Go aboard" if state == "new" else "Continue" }}</a></div>
+{% endblock %}
