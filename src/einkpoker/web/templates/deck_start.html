@@ -11,6 +11,6 @@
 {% block bar %}
 <form method="post" action="{{ here }}/start">
 {{ csrf_field }}
-<div class="rt"><a class="btn" href="/deck">Leave</a><a class="btn" href="{{ here }}/how">Rules</a><button class="btn pri wide" type="submit" name="go" value="{{ m.at }}">Sit down</button></div>
+<div class="rt">{% if m.memory.quiet %}<button class="btn" type="submit" formaction="{{ here }}/talk" name="on" value="1">Talk on</button>{% endif %}<a class="btn" href="/deck">Leave</a><a class="btn" href="{{ here }}/how">Rules</a><button class="btn pri wide" type="submit" name="go" value="{{ m.at }}">Sit down</button></div>
 </form>
 {% endblock %}

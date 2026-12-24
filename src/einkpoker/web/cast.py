@@ -73,20 +73,24 @@ DICE = {
     # play. won, lost: who has the last word, and what they say.
     "games": [
         {"name": "The steamboat", "dice": 5, "wild": False, "seats": [QUIXOTE, TOM, SCROOGE],
+         "goal": "the last two win",
          "scene": [("", "A riverboat, after dark. The table has a short leg and somebody's Bible under it."),
                    ("Tom Sawyer", "“Say, sit down! It ain't every day a body gets to lie with grown folks watching.”"),
-                   ("Don Quixote", "“I shall not lie. A knight bids only the numbers he holds.”"),
-                   ("Scrooge", "“Humbug. You'll all lie, and I'll say so before you've finished.”")],
+                   ("Don Quixote", "“A knight does not lie. He has sometimes been misinformed.”"),
+                   ("Scrooge", "“Humbug. You'll all lie, and I'll say so before you've finished.”"),
+                   ("", "Be one of the last two with dice and you win.")],
          "won": ("Tom Sawyer", "“You want the ten of diamonds? A sailor with one leg has it. Keeps an inn. He's awful "
                                "friendly.”"),
          "lost": ("Scrooge", "“No dice? Then good afternoon.”")},
         {"name": "The Spy-glass inn", "dice": 5, "wild": True, "seats": [ALICE, TWAIN, SILVER],
+         "goal": "outlast Silver", "outlast": 3,
          "scene": [("Long John Silver", "“Come in, matey! Ones is wild in this house. They pass for any number you "
                                         "please, same as me.”"),
-                   ("Alice", "“I shan't pass for anything. I shall say what I have.”"),
+                   ("Alice", "“I shan't pass for anything. I shall say what I think.”"),
                    ("Mark Twain", "“If our host isn't a liar, he has only missed it by the skin of his teeth. "
                                   "Listen to how he talks.”"),
-                   ("", "New rule: ones count as whatever number is bid. Nobody can bid ones.")],
+                   ("", "New rule: ones count as whatever number is bid, and nobody can bid ones. Silver has the card. "
+                        "Still have dice when his are gone and you win it.")],
          "won": ("Long John Silver", "“Cleaned out, by the powers! Here's your ten of diamonds, fair and square.”"),
          "lost": ("Long John Silver", "“Come again and have a game with John. Nobody more welcome than yourself.”")},
     ],

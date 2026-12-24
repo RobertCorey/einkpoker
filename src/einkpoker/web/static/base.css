@@ -166,8 +166,10 @@ table.kv { border-collapse: collapse; margin: 0 0 12px; }
 .ring .nd { white-space: nowrap; padding-right: 12px; } .ring .out th { font-weight: normal; }
 .dice { display: block; } .dice.sm { height: 44px; margin: 0; }
 .dice.sm .die { width: 40px; height: 40px; margin: 2px 8px 0 0; }
-.scene { margin: 0 0 14px; } .z2 .scene, .z3 .scene { margin: 0 0 6px; font-size: 18px; line-height: 1.25; }
+.scene { margin: 0 0 14px; } .z1 .scene { margin: 0 0 8px; font-size: 20px; line-height: 1.3; } .z2 .scene, .z3 .scene { margin: 0 0 6px; font-size: 18px; line-height: 1.25; }
 .how p { margin: 0 0 12px; } .how .dice.sm { margin: 0 0 12px; }
 .z1 .how p { margin: 0 0 8px; } .z2 .how p, .z3 .how p { margin: 0 0 6px; font-size: 19px; line-height: 1.25; }
 .z1 .ring td, .z1 .ring th { font-size: 18px; height: 48px; }
 .z2 .ring td, .z3 .ring td, .z2 .ring th, .z3 .ring th { font-size: 16px; height: 40px; line-height: 1.15; }
+.talk p { margin: 0 0 14px; } .z1 .talk p { margin: 0 0 10px; font-size: 20px; line-height: 1.35; } .z2 .talk p, .z3 .talk p { margin: 0 0 8px; font-size: 19px; line-height: 1.3; }
+.talk .lv { font-size: 18px; }

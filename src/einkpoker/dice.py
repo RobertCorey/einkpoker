@@ -15,13 +15,14 @@ from math import comb
 FACES = 6
 # How a bot plays. doubt: it calls a bid it thinks is less likely than this. bluff: how often it bids a number it has
 # none of when it could have bid one it holds. credit: how many of a number it thinks somebody has who has bid it.
-# The doubts are close together on purpose: next to somebody who doubts almost nothing, or everything, where you sit
-# decides the game instead of how you play (tests/web/test_deck.py plays whole games to check).
+# These are one sound way to play, tilted a little for each person: with seats drawn at random, each of the four wins
+# between a fifth and a third of the games against the other three (tests/web/test_deck.py). Outside about .33 to .42,
+# doubting loses quickly, and so does never bluffing.
 STYLES = {
-    "trusting": {"doubt": 0.3, "bluff": 0.0, "credit": 1},
-    "steady": {"doubt": 0.35, "bluff": 0.1, "credit": 1},
-    "doubter": {"doubt": 0.45, "bluff": 0.0, "credit": 0},
-    "swindler": {"doubt": 0.35, "bluff": 0.6, "credit": 1},
+    "trusting": {"doubt": 0.38, "bluff": 0.2, "credit": 1},
+    "steady": {"doubt": 0.36, "bluff": 0.25, "credit": 1},
+    "doubter": {"doubt": 0.42, "bluff": 0.3, "credit": 1},
+    "swindler": {"doubt": 0.33, "bluff": 0.4, "credit": 1},
 }
 
 

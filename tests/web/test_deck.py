@@ -8,7 +8,7 @@ from starlette.testclient import TestClient
 
 from einkpoker import dice, sealed
 from einkpoker.store import Store
-from einkpoker.web import cast, deck, liar, sealed_bids
+from einkpoker.web import cast, deck, liar, sealed_bids, tales
 from einkpoker.web.app import create_app
 from einkpoker.web.security import COOKIE, hash_token, new_token
 from test_fit import check, k  # noqa: F401 - k is a fixture
@@ -34,16 +34,29 @@ def test_counting_and_odds():
     assert dice.chance(4, 3, False) == 0
 
 
-def test_the_trusting_never_lie_and_the_swindler_does():
-    rng = random.Random(3)
-    lies = {"trusting": 0, "swindler": 0}
-    for style in lies:
-        for _ in range(500):
-            own, bid = dice.roll(3, rng), rng.choice([None, (1, 3), (2, 2), (2, 5)])
-            move = dice.decide(own, 3, bid, False, style, rng)
-            assert move is None or move in dice.raises(bid, 6, False)
-            lies[style] += bool(move) and dice.is_bluff(own, move, False) and any(d > (bid or (0, 0))[1] for d in own)
-    assert lies["trusting"] == 0 and lies["swindler"] > 50
+@pytest.mark.parametrize("wild", [False, True])
+def test_everybody_plays_soundly_with_a_slight_tilt(wild):
+    """The four styles against each other, in seats drawn at random: no pushovers, no runaways."""
+    rng, wins = random.Random(1), dict.fromkeys(dice.STYLES, 0)
+    for _ in range(800):
+        seats, left, turn = rng.sample(sorted(wins), 4), [5] * 4, 0
+        while sum(n > 0 for n in left) > 1:
+            hands, bid, by, named = [dice.roll(n, rng) for n in left], None, None, [set() for _ in left]
+            while True:
+                if left[turn]:
+                    others = [f for s in range(4) if s != turn for f in sorted(named[s])]
+                    move = dice.decide(hands[turn], sum(left) - left[turn], bid, wild, seats[turn], rng, others)
+                    assert move is None or move in dice.raises(bid, sum(left), wild)
+                    if move is None:
+                        break
+                    bid, by = move, turn
+                    named[turn].add(move[1])
+                turn = (turn + 1) % 4
+            turn = turn if dice.stands(bid, hands, wild) else by
+            left[turn] -= 1
+        wins[seats[max(range(4), key=lambda s: left[s])]] += 1
+    print(wild, wins)
+    assert all(.16 < n / 800 < .35 for n in wins.values())
 
 
 def test_the_tell_is_exact_and_the_others_dice_stay_hidden():
@@ -87,7 +100,7 @@ def play_dice(at, rng, bids):
     that reached you to `bids`, as (whether he swore to it, whether it was true)."""
     g, first = liar.new_game(at, rng), None
     while True:
-        if g["phase"] == "result":
+        if g["phase"] != "play":
             first = g["loser"] if first is None else first
             if not liar.next_round(g, rng):
                 return liar.won(g), g["hand"], first == 0
@@ -100,23 +113,23 @@ def play_dice(at, rng, bids):
         assert liar.act(g, liar.key(bid) if bid else "doubt", rng)
 
 
-@pytest.mark.parametrize("at,low,high", [(0, .5, .85), (1, .2, .5)])
+@pytest.mark.parametrize("at,low,high", [(0, .4, .65), (1, .35, .6)])
 def test_a_game_is_long_enough_and_one_die_does_not_decide_it(at, low, high):
-    """Four equal players would win a quarter of the time each. Heads up with three dice, the first version, losing the
-    first die cut your chances from 98 to 57 in a hundred and a game was over in three or four rounds."""
+    """You play like one of them here, so about half the games should be yours. Heads
+    up with three dice, the first version, a game was over in three or four rounds."""
     def rate(some):
         some = list(some)
         return sum(some) / len(some)
     rng, bids = random.Random(9), []
-    games = [play_dice(at, rng, bids) for _ in range(400)]
+    games = [play_dice(at, rng, bids) for _ in range(800)]
     behind, ahead = rate(g[0] for g in games if g[2]), rate(g[0] for g in games if not g[2])
     rounds = sum(g[1] for g in games) / len(games)
     print(at, rate(g[0] for g in games), rounds, behind, ahead)
     assert low < rate(g[0] for g in games) < high
-    assert 12 < rounds < 22
-    assert ahead - behind < .35
+    assert 11 < rounds < 20
+    assert ahead - behind < .4
     if at:  # what Silver swears to is usually false, and the rest usually true
-        assert rate(true for swore, true in bids if swore) < .4 < .6 < rate(true for swore, true in bids if not swore)
+        assert rate(true for swore, true in bids if swore) < .45 < .6 < rate(true for swore, true in bids if not swore)
 
 
 def test_sealed_bids_rules_and_manners():
@@ -167,6 +180,62 @@ def test_equal_bids_ride_on_the_next_prize():
     assert not sealed_bids.act(g, str(g["seen"][0][1]), None)  # spent
 
 
+def ended(at, by, doubter, stood, left=(5, 5, 5, 5), said="", memory=None):
+    """A game where a round has just ended: `by`'s bid was doubted, and was true or not."""
+    g = liar.new_game(at, random.Random(1), memory)
+    g.update(phase="play", bid=[3, 4], by=by, said=["", "", "", ""], left=list(left), talk=None)
+    g["hands"] = [[4 if stood else 2] * n for n in left]
+    g["said"][by] = said
+    liar.settle(g, doubter, random.Random(1))
+    return g
+
+
+def test_talk_starts_from_what_just_happened():
+    assert liar.happened(ended(0, by=2, doubter=3, stood=False)) == {
+        "lost", "called Tom Sawyer", "caught", "caught Tom Sawyer", "Scrooge right"}
+    assert liar.happened(ended(0, by=1, doubter=3, stood=True, left=(5, 5, 5, 2))) == {
+        "lost", "called Don Quixote", "wrong Scrooge", "one Scrooge"}
+    g = ended(1, by=3, doubter=0, stood=False, said="“Three fours, and you may lay to that.”")
+    assert {"swore Long John Silver", "you right"} <= liar.happened(g)
+    assert g["talk"]["lines"][0] == ("Mark Twain", "“You swore to that one.”")
+    # Everything a line waits for is something that can happen.
+    names = [[w["name"] for w in x["seats"]] + ["you"] for x in cast.DICE["games"]]
+    can = {"lost", "caught", "you two", "you right"}
+    for table, people in zip(liar.TALK, names, strict=True):
+        for x in table["tales"] + table["remarks"]:
+            kind, _, who = x["when"].partition(" ")
+            assert x["when"] in can or (kind in ("called", "caught", "wrong", "out", "one", "swore") and who in people)
+            for who, line in [y for part in x.get("parts", [x.get("lines")]) for y in part]:
+                assert who in people and line[0] == "“" and line[-1] == "”"
+                assert "lay to that" not in line  # Silver's tell stays at the dice
+
+
+def test_tales_are_told_in_order_and_carry_on_in_the_next_game():
+    memory, heard, rng = {}, [], random.Random(5)
+    for _ in range(6):
+        g = liar.new_game(0, rng, memory)
+        silent = True
+        while not liar.done(g):
+            if g["phase"] == "talk":
+                heard.append(liar.view(g)["talk"])
+                liar.next_round(g, rng)
+                assert g["phase"] == "play" or g["talk"] is None or g["phase"] == "result"
+            elif g["phase"] == "result":
+                silent = silent and not g["talk"]
+                liar.next_round(g, rng)
+            else:
+                liar.act(g, "doubt" if g["bid"] else liar.key(liar.options(g)[0]), rng)
+        memory = g["memory"]
+    told = [x["title"] for x in heard if x["title"]]
+    assert len(told) >= 8
+    for a, b in zip(told, told[1:], strict=False):  # part after part, then another tale from its beginning
+        (ta, na), (tb, nb) = (x.rsplit(", ", 1) for x in (a, b))
+        assert (ta == tb and int(nb[0]) == int(na[0]) + 1) or (na == "4 of 4" and nb == "1 of 4" and ta != tb)
+    first = next(x for x in heard if x["title"])
+    tale = next(x for x in tales.STEAMBOAT["tales"] if first["title"].startswith(x["title"]))
+    assert first["lines"][0][1] in (tale["hook"], tale["cold"])
+
+
 def test_everybody_has_something_to_say():
     for at in (0, 1):
         for who in cast.DICE["games"][at]["seats"]:
@@ -212,10 +281,11 @@ def state(c):
 def play(c, win):
     """Play the running game out. `win`: everybody else runs out of dice; otherwise you do."""
     store, aid = who(c)
-    for _ in range(40):
+    for _ in range(60):
         g = saved(c)
-        if g["phase"] == "result":
+        if g["phase"] != "play":
             t = c.get(HOME).text
+            assert ("No more talk" in t) == (g["phase"] == "talk")
             t2 = post(c, "/next", **ids(g))
             if liar.done(g):
                 return html.unescape(t), t2
@@ -253,15 +323,36 @@ def test_liars_dice_from_the_rules_to_the_card(client):
     assert "A sailor with one leg has it" in end and "Ones is wild" in after.text and "game 2 of 2" in after.text
     post(c, "/start", go="1")
     end, after = play(c, win=False)
-    assert "Nobody more welcome" in end and state(c) == {"begun": True, "at": 1, "won": 0}
+    assert "Nobody more welcome" in end and (state(c)["at"], state(c)["won"]) == (1, 0)
 
     post(c, "/start", go="1")
     end, after = play(c, win=True)
     assert "your ten of diamonds" in end and after.url.path == "/deck"
-    assert state(c) == {"begun": True, "at": 0, "won": 1} and saved(c) is None
+    assert (state(c)["at"], state(c)["won"]) == (0, 1) and saved(c) is None
     assert "You have 46 of 52" in after.text and "1 of 27 challenges" in c.get("/").text
     assert "Lost cards found" in c.get("/profile?p=5").text
     assert who(c)[0].bankroll(who(c)[1]) == chips
+
+
+def test_the_talk_can_be_turned_off_and_on(client):
+    c = client
+    store, aid = who(c)
+    post(c, "/start", go="0")
+    g = ended(0, by=2, doubter=0, stood=False)
+    assert g["talk"]
+    store.save_game(aid, deck.kind_of("dice"), g)
+    assert "Next round" in c.get(HOME).text
+    post(c, "/next", **ids(g))
+    g = saved(c)
+    assert g["phase"] == "talk" and "He likes you" in c.get(HOME).text or "situation" in c.get(HOME).text
+    post(c, "/act", a="doubt", **ids(g))  # not a time for bidding
+    assert saved(c) == g
+    post(c, "/talk", on="0", **ids(g))
+    g = saved(c)
+    assert g["phase"] != "talk" and g["memory"]["quiet"]
+    _, after = play(c, win=False)
+    assert state(c)["memory"]["quiet"] and "Talk on" in after.text
+    assert "Talk on" not in post(c, "/talk", on="1").text and not state(c)["memory"]["quiet"]
 
 
 def test_saves_from_the_first_day_still_work(client):
@@ -312,7 +403,7 @@ def test_sealed_bids_from_the_rules_to_the_card(client):
         send("/start", go=at)
         t = play_out(True)
     assert "The king of clubs is yours" in t and "Kc found" in c.get("/deck").text
-    assert deck.progress(store, aid)["bids"] == {"begun": True, "at": 0, "won": 1}
+    assert deck.progress(store, aid)["bids"] == {"begun": True, "at": 0, "won": 1, "memory": {}}
     assert deck.progress(store, aid)["dice"]["begun"] is False  # each table keeps its own place
     assert c.get("/deck/atlantis").url.path == "/deck"
 
@@ -338,7 +429,7 @@ def test_stale_and_illegal_moves_do_nothing(client):
 def screens(store, aid):
     def put(world, at=0, won=0, game=None):
         p = deck.progress(store, aid)
-        p[world] = {"begun": True, "at": at, "won": won}
+        p[world] = {"begun": True, "at": at, "won": won, "memory": {"quiet": won > 0}}
         store.save_game(aid, deck.PROGRESS_KIND, p)
         store.delete_game(aid, deck.kind_of(world))
         if game:
@@ -370,6 +461,14 @@ def screens(store, aid):
         g["left"][0] = 0
         put("dice", at, game=g)
         yield f"dice-over-{at}", HOME
+        g = ended(at, by=2, doubter=1, stood=False)
+        g["phase"] = "talk"
+        told = [[(x["who"], max(x["hook"], x["cold"], key=len))] + part if n == 0 else part
+                for x in liar.TALK[at]["tales"] for n, part in enumerate(x["parts"])]
+        for n, lines in enumerate(told + [x["lines"] for x in liar.TALK[at]["remarks"]]):
+            g["talk"] = {"title": "A title, 1 of 4", "lines": lines}
+            put("dice", at, game=g)
+            yield f"talk-{at}-{n}", HOME
         rng = random.Random(3)
         g = sealed_bids.new_game(at, rng)
         put("bids", at, game=g)
