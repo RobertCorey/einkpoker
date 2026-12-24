@@ -7,13 +7,14 @@ against famous characters from old books (docs/design.md section 4). Open so far
   POST /deck/<table>/start   sit down
   POST /deck/<table>/act     `a`: your move, as the game's module reads it
   POST /deck/<table>/next    on from a round, or a game, that's over
+  POST /deck/<table>/talk    `on`: 1 or 0, whether you want them to talk between rounds
 
 Every table has the same shape: the rules, somebody easier to beat, then a new rule and whoever has the card. A running
 game is saved as "deck_<table>", and how far you've got in all of them as "deck". Like the other modes they never touch
 the chip ledger.
 
-A game's module has TABLE (its people and their lines, in cast.py), TEMPLATE, VERSION, new_game(at, rng),
-act(g, a, rng), next_round(g, rng), won(g) and view(g), which is all its page is given.
+A game's module has TABLE (its people and their lines, in cast.py), TEMPLATE, VERSION,
+new_game(at, rng, memory), act(g, a, rng), next_round(g, rng), won(g) and view(g), which is all its page is given.
 """
 from __future__ import annotations
 
@@ -41,11 +42,12 @@ def kind_of(world: str) -> str:
 
 # --- how far you've got --------------------------------------------------------------------------------------------
 def progress(store, account_id) -> dict:
-    """{world: {"begun": you've sat down once, "at": the game you play next, "won": times you've won the card}}"""
+    """{world: {"begun": you've sat down once, "at": the game you play next, "won": times you've won the card,
+                "memory": what a game remembers from one to the next}}"""
     p = store.load_game(account_id, PROGRESS_KIND) or {}
     if "melville" in p:  # what the dice table was called on its first day
         p["dice"] = p.pop("melville")
-    return {w: {"begun": False, "at": 0, "won": 0, **p.get(w, {})} for w in GAMES}
+    return {w: {"begun": False, "at": 0, "won": 0, "memory": {}, **p.get(w, {})} for w in GAMES}
 
 
 def won_count(store, account_id) -> int:
@@ -147,7 +149,7 @@ def start(form, acct, store, world):
     if not running(store, acct.id, world) and str(form.get("go", "")) == str(m["at"]):
         m["begun"] = True
         store.save_game(acct.id, PROGRESS_KIND, p)
-        store.save_game(acct.id, kind_of(world), GAMES[world].new_game(m["at"], tv.rng()))
+        store.save_game(acct.id, kind_of(world), GAMES[world].new_game(m["at"], tv.rng(), m["memory"]))
 
 
 def _current(store, account_id, world, form):
@@ -167,12 +169,30 @@ def move(form, acct, store, world):
 @world_post
 def next_(form, acct, store, world):
     g = _current(store, acct.id, world, form)
-    if not g or g["phase"] != "result":
+    return next_round(store, acct.id, world, g) if g else None
+
+
+@world_post
+def talk(form, acct, store, world):
+    """Turn the talk between rounds off, from a page of it (and go on to the next round), or on again before a game."""
+    on = str(form.get("on", "")) == "1"
+    g, p = _current(store, acct.id, world, form), progress(store, acct.id)
+    memory = g["memory"] if g and "memory" in g else p[world]["memory"]
+    memory["quiet"] = not on
+    if not g:
+        store.save_game(acct.id, PROGRESS_KIND, p)
+        return None
+    store.save_game(acct.id, kind_of(world), g)
+    return next_round(store, acct.id, world, g)
+
+
+def next_round(store, account_id, world, g) -> str | None:
+    if g["phase"] == "play":
         return None
     if GAMES[world].next_round(g, tv.rng()):
-        store.save_game(acct.id, kind_of(world), g)
+        store.save_game(account_id, kind_of(world), g)
         return None
-    return finish(store, acct.id, world, g)
+    return finish(store, account_id, world, g)
 
 
 def finish(store, account_id, world, g) -> str | None:
@@ -180,6 +200,7 @@ def finish(store, account_id, world, g) -> str | None:
     p = progress(store, account_id)
     m, at, won, b = p[world], g["at"], GAMES[world].won(g), GAMES[world].TABLE
     last = at == len(b["games"]) - 1
+    m["memory"] = g.get("memory", m["memory"])
     if won:
         m.update(at=0 if last else at + 1, won=m["won"] + last)
         career.add_xp(store, account_id, match.XP_WIN)
@@ -192,4 +213,5 @@ def finish(store, account_id, world, g) -> str | None:
 
 _W = "/deck/{world}"
 routes = [Route("/deck", hub), Route(_W, page), Route(f"{_W}/how", how), Route(f"{_W}/start", start, methods=["POST"]),
-          Route(f"{_W}/act", move, methods=["POST"]), Route(f"{_W}/next", next_, methods=["POST"])]
+          Route(f"{_W}/act", move, methods=["POST"]), Route(f"{_W}/next", next_, methods=["POST"]),
+          Route(f"{_W}/talk", talk, methods=["POST"])]

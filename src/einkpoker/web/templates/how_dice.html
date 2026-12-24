@@ -5,7 +5,7 @@
 <p><b>2.</b> The first player bids on all 20 dice together. “Four fives” means “I say at least four of the 20 dice are fives.”</p>
 <p><b>3.</b> The next player must bid higher: more dice, or the same count of a bigger number. Or they say <b>“Liar!”</b></p>
 <p><b>4.</b> Then everybody shows their dice. If the bid was too high, the bidder loses a die. If it wasn't, the doubter does.</p>
-<p><b>5.</b> Everybody rolls again. With no dice left you're out. The last player with dice wins.</p>
+<p><b>5.</b> Everybody rolls again. With no dice left you're out.</p>
 {% endblock %}
 {% block example %}
 <span class="dice sm">{% for d in (2, 3, 5, 5, 6) %}{{ die(d, d == 5) }}{% endfor %}</span>

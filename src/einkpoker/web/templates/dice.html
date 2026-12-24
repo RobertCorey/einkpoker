@@ -6,6 +6,14 @@
 <span class="dice{% if small %} sm{% endif %}">{% for n in all %}{{ die(n, t.over and (n == t.face or (t.wild and n == 1))) }}{% endfor %}</span>
 {%- endmacro %}
 {% block main %}
+{% if t.talk %}
+<div class="talk" data-hand="{{ t.hand }}" data-seq="{{ t.seq }}">
+{% if t.talk.title %}<p class="small lv">{{ t.talk.title }}</p>{% endif %}
+{% for who, line in t.talk.lines %}
+<p><b>{{ who }}:</b> {{ line }}</p>
+{% endfor %}
+</div>
+{% else %}
 <div data-hand="{{ t.hand }}" data-seq="{{ t.seq }}">
 <table class="ring">
 {% for s in t.seats %}
@@ -13,7 +21,7 @@
 {%- else %}<td class="nd">{{ s.n ~ (" die" if s.n == 1 else " dice") if s.n else "out" }}</td><td>{% if s.last %}<b>{{ s.said }}</b>{% else %}{{ s.said }}{% endif %}</td>{% endif %}</tr>
 {% endfor %}
 </table>
-<p class="who">You{% if t.wild %}<span class="small"> · ones are wild</span>{% endif %}</p>
+<p class="who">You<span class="small"> · {{ t.goal }}{% if t.wild %} · ones are wild{% endif %}</span></p>
 {{ row(t.mine) }}
 <div class="said">
 {% if t.over %}
@@ -29,11 +37,14 @@
 {% endif %}
 </div>
 </div>
+{% endif %}
 {% endblock %}
 {% block bar %}
-<form method="post" action="{{ here }}/{{ "next" if t.over else "act" }}">
+<form method="post" action="{{ here }}/{{ "next" if t.over or t.talk else "act" }}">
 {{ csrf_field }}<input type="hidden" name="game" value="{{ t.id }}"><input type="hidden" name="seq" value="{{ t.seq }}">
-{% if t.over %}
+{% if t.talk %}
+<div class="rt"><button class="btn" type="submit" formaction="{{ here }}/talk" name="on" value="0">No more talk</button><button class="btn pri wide" type="submit">Next round</button></div>
+{% elif t.over %}
 <div class="rt"><a class="btn" href="/deck">Leave</a><button class="btn pri wide" type="submit">{{ "Continue" if t.done else "Next round" }}</button></div>
 {% else %}
 {% for r in t.rows %}

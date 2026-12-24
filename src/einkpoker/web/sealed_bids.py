@@ -15,7 +15,7 @@ TEMPLATE = "sealed.html"
 VERSION = 1
 
 
-def new_game(at: int, rng) -> dict:
+def new_game(at: int, rng, memory=None) -> dict:
     cards = list(range(1, sealed.TOP + 1))
     g = {"v": VERSION, "id": secrets.token_hex(4), "at": at, "hand": 0, "seq": 0, "you": 0, "him": 0, "mine": cards,
          "his": cards[:], "prizes": rng.sample(cards, len(cards)), "carry": 0, "seen": [], "last": None}
