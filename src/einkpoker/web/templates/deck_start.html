@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{# Before a game at the Short Deck: the people at the table talking. #}
+{% block title %}{{ table.name }} · Einkpoker{% endblock %}
+{% block main %}
+<p class="small lv">{{ table.name }} · game {{ m.at + 1 }} of {{ table.games | length }}</p>
+<h1>{{ spec.name }}</h1>
+{% for who, line in spec.scene %}
+<p class="scene">{% if who %}<b>{{ who }}:</b> {{ line }}{% else %}<i>{{ line }}</i>{% endif %}</p>
+{% endfor %}
+{% endblock %}
+{% block bar %}
+<form method="post" action="{{ here }}/start">
+{{ csrf_field }}
+<div class="rt"><a class="btn" href="/deck">Leave</a><a class="btn" href="{{ here }}/how">Rules</a><button class="btn pri wide" type="submit" name="go" value="{{ m.at }}">Sit down</button></div>
+</form>
+{% endblock %}

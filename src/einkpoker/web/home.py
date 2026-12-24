@@ -9,7 +9,7 @@ from einkpoker.web import cash, deck, game, match, modes
 
 TILES = ("adventure", "cup", "tower", "mix", "cash", "sng")  # two rows of three
 TITLES = dict(modes.TITLES, cash="Cash night", sng="Sit and go")
-TO_BEAT = modes.THINGS + len(cash.STAKES) + deck.WORLDS  # everything with an end to reach
+TO_BEAT = modes.THINGS + len(cash.STAKES) + len(deck.GAMES)  # everything with an end to reach
 
 
 def _wins(store, account_id) -> str:

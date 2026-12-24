@@ -3,13 +3,13 @@
 {% block title %}The Short Deck · Einkpoker{% endblock %}
 {% block main %}
 <h1>The Short Deck</h1>
-<p class="story">This deck has {{ have }} cards. The others were left in old books, each with somebody who won't hand one over without a game.</p>
-<p class="zh">Read your way in, learn the game they played there, and win the card back.</p>
-<a class="btn sty" href="/deck/melville"><b>{{ book.title }}</b><br><span class="bl">{{ book.by }} · liar's dice · {{ state }}</span></a>
-<p class="small six">Six more books aren't open yet.</p>
-<p class="lbl zb">Another story</p>
-<a class="btn sty" href="/adventure"><b>{{ silver }}</b><br><span class="bl">Hold'em up a mountain railway · {{ silver_state }}</span></a>
+<p class="story">Seven cards are missing from this deck. Win each one back at its own game. You have {{ have }} of 52.</p>
+{% for w in worlds %}
+<a class="btn sty" href="{{ w.href }}"><b>{{ w.table.name }}</b><br><span class="bl">{{ w.table.line }} · {{ w.state }}</span></a>
+{% endfor %}
+<p class="small six">{{ ("", "One", "Two", "Three", "Four", "Five", "Six")[closed] }} more game{{ "s aren't" if closed != 1 else " isn't" }} open yet.</p>
+<a class="btn sty" href="/adventure"><b>{{ silver }}</b><br><span class="bl">A hold'em story · {{ silver_state }}</span></a>
 {% endblock %}
 {% block bar %}
-<div class="rt"><a class="btn" href="/">Home</a><a class="btn pri wide" href="{{ "/adventure" if silver_next else "/deck/melville" }}">{{ silver if silver_next else "Play again" if found else "Go aboard" if state == "new" else "Continue" }}</a></div>
+<div class="rt">{% if main[0] != "/" %}<a class="btn" href="/">Home</a>{% endif %}<a class="btn pri wide" href="{{ main[0] }}">{{ main[1] }}</a></div>
 {% endblock %}

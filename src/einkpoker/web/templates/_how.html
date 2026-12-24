@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{# How to play, in two pages: the rules, then an example. A game's own template fills in `rules` and `example`. #}
+{% block title %}How to play · Einkpoker{% endblock %}
+{% block main %}
+<h1>{{ table.name }}{% if n == 2 %}: an example{% endif %}</h1>
+<div class="how">
+{% if n == 1 %}{% block rules %}{% endblock %}{% else %}{% block example %}{% endblock %}{% endif %}
+</div>
+{% endblock %}
+{% block bar %}
+<div class="rt"><a class="btn" href="{{ here ~ "/how" if n == 2 else "/deck" }}">Back</a>
+{%- if n == 1 %}<a class="btn pri wide" href="{{ here }}/how?p=2">See an example</a>
+{%- else %}<a class="btn pri wide" href="{{ here }}?seen=1">{{ "Back to the game" if on else "Play" }}</a>{% endif %}</div>
+{% endblock %}

@@ -1,0 +1,14 @@
+{% extends "_how.html" %}
+{% block rules %}
+<p><b>1.</b> You and the other player each hold 13 cards, ace to king. The ace is lowest.</p>
+<p><b>2.</b> Thirteen prizes come up one at a time. An ace is worth 1 point, a two 2, and so on up to 13 for a king.</p>
+<p><b>3.</b> For each prize you both choose one card in secret, then show them. The higher card takes the points.</p>
+<p><b>4.</b> Both cards are gone for good, whoever won.</p>
+<p><b>5.</b> If the two cards match, the points are added to the next prize. After 13 prizes, most points wins.</p>
+{% endblock %}
+{% block example %}
+<p>The prize is a <b>queen,</b> worth 12.</p>
+<p>You bid your <b>king.</b> The other player bids a <b>two.</b> You take the 12 points.</p>
+<p>But your king is gone, and it only cost them a two. When the prize is the king, worth 13, they can bid their own king and you can't beat it.</p>
+<p>So the game is guessing when they'll bid high. Win by a little, and lose by a lot.</p>
+{% endblock %}
