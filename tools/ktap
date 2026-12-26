@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Tap the jailbroken test Kindle's touchscreen: ktap X Y (screen pixels, 1236x1648 on a Paperwhite 5).
-Writes Linux multitouch protocol-B events to /dev/input/event1 over ssh. 32-bit ARM input_event = 16 bytes."""
-import os, struct, subprocess, sys, time
+Writes Linux multitouch protocol-B events to /dev/input/event1 over ssh. 32-bit ARM input_event = 16 bytes.
+The tracking ID must stay within 0-15: docs/research/test-kindle.md, "What broke it"."""
+import os, struct, subprocess, sys
 HOST = os.environ["KINDLE_HOST"]; PORT = os.environ.get("KINDLE_PORT", "2223")
 DEV = os.environ.get("KINDLE_TOUCH", "/dev/input/event1")
 EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+FINGER = 0  # as a real first finger. 0-15 only: a bigger one corrupts the X server, which then crashes later
 SLOT, TRACK, PX, PY, PRESS, BTN_TOUCH = 0x2f, 0x39, 0x35, 0x36, 0x3a, 0x14a
 def ev(t, c, v): return struct.pack("<llHHi", 0, 0, t, c, v)
 def frames(x, y):
-    down = (ev(EV_ABS, SLOT, 0) + ev(EV_ABS, TRACK, int(time.time()) & 0xffff) + ev(EV_ABS, PX, x) + ev(EV_ABS, PY, y)
+    down = (ev(EV_ABS, SLOT, 0) + ev(EV_ABS, TRACK, FINGER) + ev(EV_ABS, PX, x) + ev(EV_ABS, PY, y)
             + ev(EV_ABS, PRESS, 50) + ev(EV_KEY, BTN_TOUCH, 1) + ev(EV_SYN, 0, 0))
     up = ev(EV_ABS, SLOT, 0) + ev(EV_ABS, TRACK, -1) + ev(EV_KEY, BTN_TOUCH, 0) + ev(EV_SYN, 0, 0)
     return down, up
