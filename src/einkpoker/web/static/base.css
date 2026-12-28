@@ -115,6 +115,11 @@ table.kv { border-collapse: collapse; margin: 0 0 12px; }
 .z2 .menu, .z3 .menu { gap: 8px; }
 .z2 .me .big, .z3 .me .big { font-size: 24px; }
 .z2 .me .btn, .z3 .me .btn { font-size: 18px; padding: 8px 10px; min-height: 46px; }
+/* A phone is too narrow for three tiles: their names were cut off. Two to a row, three rows. */
+@media (max-width: 520px) {
+  .menu { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .art, .tall .art { height: 76px; }
+}
 /* The modes (match.py): lists as full-width buttons, the cup draw, the tower's floors. */
 .sty { display: block; width: 100%; text-align: left; margin: 0 0 8px; padding: 8px 12px; min-height: 52px; }
 .sty .bl { font-size: 18px; }
